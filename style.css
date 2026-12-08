@@ -257,3 +257,8 @@ details.weekbox summary{cursor:pointer;font-size:12px;color:var(--soft)}
 .addln button{border:1px solid var(--bd);border-radius:999px;padding:0 14px;background:var(--bg)}
 
 .ygoal{flex:1;min-width:0;margin-left:10px;padding:6px 10px;border:1px solid var(--line,#ddd);border-radius:8px;background:transparent;color:inherit;font:inherit}
+
+.hrs span{font-size:clamp(8px,4.6cqw,14px);font-weight:500}
+
+.pnav{position:sticky;top:var(--topH,52px);z-index:15;background:var(--desk);padding:6px 0;margin-bottom:6px}
+.msent{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:4px 6px;border:0;border-bottom:1px solid var(--bd);background:transparent;color:inherit;font:inherit;font-size:12px}

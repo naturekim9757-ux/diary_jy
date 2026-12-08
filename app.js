@@ -174,7 +174,7 @@ function dayCard(date, full) {
   const today = date === ymd(new Date());
   return `<section class="day${full ? " full" : ""}${today ? " today" : ""}" data-date="${date}">
 <button class="dh" data-act="${full ? "noop" : "openday"}">${DOW[(d.getDay() + 6) % 7]} ${d.getDate()}</button>
-<div class="box sleep"><div class="bt">수면</div><div class="row"><label>취침<input type="time" data-sf="sleep.bed" value="${esc(sl.bed || "")}"></label><label>기상<input type="time" data-sf="sleep.wake" value="${esc(sl.wake || "")}"></label></div><div class="qs">${["r", "y", "g"].map((k) => `<button class="qb ${k}${sl.q === k ? " on" : ""}" data-q="${k}" aria-label="수면의 질 ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</div></div>
+<div class="box sleep"><div class="bt">수면</div><div class="row"><label>취침<input type="time" data-sf="sleep.bed" value="${esc(sl.bed || "")}"></label><label>기상<input type="time" data-sf="sleep.wake" value="${esc(sl.wake || "")}"></label></div><div class="qs">${["r", "y", "g"].map((k) => `<button class="qb ${k}${sl.q === k ? " on" : ""}" data-q="${k}" aria-label="수면의 질 ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</div><input class="msent" data-sf="sleep.msg" value="${esc(sl.msg || "")}" placeholder="Morning sentence" maxlength="100" autocomplete="off" aria-label="Morning sentence"></div>
 <div class="box"><div class="bt">해빗<button class="mini" data-act="habits">관리</button></div>${habitsInner(D)}</div>
 <div class="box"><div class="bt">to do<span class="lg">□ 미완 · ✓ 완료 · → 미룸</span></div>${todoInner("day", date)}</div>
 <div class="tt${S.tool === "text" ? " typing" : ""}" data-tt="${date}"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><div class="cells">${cellsHTML(D)}</div><div class="txts">${txtsHTML(D)}</div></div>
@@ -203,7 +203,7 @@ function planNav(wide) {
   const label = S.view === "week" ? `${f(wk)} – ${f(addDays(wk, 6))}` : `${S.date.getFullYear()}.${f(S.date)}`;
   const m = (k, n) => `<button data-mode="${k}" class="${S.inkMode === k ? "on" : ""}">${n}</button>`;
   const t = (k, n) => `<button data-tool="${k}" class="${S.tool === k ? "on" : ""}">${n}</button>`;
-  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">시간표 ${t("paint", "색칠 모드")}${t("text", "글자 모드")}<i></i>${CELLC.map((c) => `<button class="sw${S.tool === "paint" && S.paint === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}<button class="${S.tool === "paint" && !S.paint ? "on" : ""}" data-col="none">지우기</button><i></i>${m("pen", "손가락=화면 이동")}${m("all", "손가락=색칠")}</div></div>`;
+  return `<div class="nav pnav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">시간표 ${t("paint", "색칠 모드")}${t("text", "글자 모드")}<i></i>${CELLC.map((c) => `<button class="sw${S.tool === "paint" && S.paint === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}<button class="${S.tool === "paint" && !S.paint ? "on" : ""}" data-col="none">지우기</button><i></i>${m("pen", "scroll")}${m("all", "color")}</div></div>`;
 }
 function planHTML() {
   const wide = isWide();
@@ -292,6 +292,7 @@ function render() {
   const sx = scrollX, sy = scrollY;
   app.innerHTML = headerHTML() + `<main id="main">${S.tab === "plan" ? planHTML() : S.tab === "habit" ? habitHTML() : S.tab === "review" ? reviewHTML() : S.tab === "wish" ? wishHTML() : S.tab === "books" ? booksHTML() : moneyHTML()}</main>`;
   if (S.tab === "plan") mountGrid();
+  { const h = document.querySelector(".top"); if (h) document.documentElement.style.setProperty("--topH", h.offsetHeight + "px"); }
   scrollTo(sx, sy);
 }
 
@@ -591,5 +592,5 @@ async function importLegacy() {
     await Promise.all([...D.money.map((r) => put("money", r)), ...D.books.map((r) => put("books", r)), ...D.bookwish.map((r) => put("bookwish", r))]);
     try { localStorage.setItem("imported1", "1"); } catch (e) {}
     alert(`가져왔어요: 가계부 ${D.money.length}건, 책 ${D.books.length}권, 읽고 싶은 책 ${D.bookwish.length}권`); render();
-  } catch (e) { console.error(e); alert("가져오지 못했어요. 인터넷 연결을 확인해 주세요."); }
+  } catch (e) { console.error(e); alert("가져오지 못했어요.\n원인: " + (e && (e.code || e.message) || e) + "\n(import-data.js 파일이 GitHub에 올라가 있는지 확인해 주세요)"); }
 }
