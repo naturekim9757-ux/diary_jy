@@ -28,7 +28,7 @@ const TNAME = ["미완", "완료", "미룸"];
 const TMARK = ["", "✓", "→"];
 const DEF_CATS = ["식비", "카페", "교통", "생활", "쇼핑", "구독", "문화", "의료", "친목", "기타", "용돈"];
 const PAYS = ["카드", "현금", "이체"];
-const PALS = { pen: ["#2b2a27", "#3f6fb0", "#c4524a", "#4f8f60"], fine: ["#2b2a27", "#3f6fb0", "#c4524a", "#4f8f60"], hl: ["#f1dc7e", "#f2bccf", "#bddba9", "#aecde6"] };
+const CELLC = ["#e2e2df", "#f1dc7e", "#f2bccf", "#bddba9", "#aecde6"];
 const HLAB = [6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // 06시~24시
 const deepMerge = (a, b) => {
   for (const k in b) {
@@ -43,7 +43,7 @@ const S = {
   ready: false, user: null, tab: "plan", view: isWide() ? "week" : "day",
   date: new Date(), month: firstOfMonth(new Date()),
   days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(),
-  inkMode: "pen", tool: "pen", col: { pen: "#2b2a27", fine: "#2b2a27", hl: "#f1dc7e" }, lastInk: null, drawing: false, need: false,
+  inkMode: "pen", tool: "paint", paint: "#e2e2df", lastInk: null, drawing: false, need: false,
 };
 const ref = (...p) => doc(db, "users", S.user.uid, ...p);
 
@@ -110,7 +110,6 @@ function rewatch() {
   let a = ymd(wk), b = ymd(addDays(wk, 6));
   if (S.tab === "habit") { a = ymd(S.month); b = ymd(endOfMonth(S.month)); }
   watchDocs("days", "days", a, b, S.days, false);
-  if (S.tab === "plan") watchDocs("ink", "ink", a, b, S.ink, true); else { subs.ink?.(); delete subs.ink; }
   const wkey = ymd(wk);
   watch("week", ref("weeks", wkey), (s) => { if (!pend["weeks/" + wkey]) S.weeks[wkey] = s.data() || {}; soft(s); });
   if (S.tab === "money") {
@@ -145,6 +144,12 @@ function habitsInner(D) {
     ? `<div class="hbc"><span class="nm2">${esc(x.name)}</span><span class="qs3">${["r", "y", "g", "k"].map((k) => `<button class="qb sm ${k}${D.habits?.[x.id] === k ? " on" : ""}" data-hq="${k}" data-habit="${x.id}" aria-label="${esc(x.name)} ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</span></div>`
     : `<button class="hb ${D.habits?.[x.id] ? "on" : ""}" data-habit="${x.id}"><i></i>${esc(x.name)}</button>`).join("");
 }
+function cellsHTML(D) {
+  const C = D.cells || {};
+  let h = "";
+  for (let i = 0; i < 36; i++) { const c = C[i] || {}; h += `<div class="cell" data-i="${i}"${c.c ? ` style="background:${c.c}"` : ""}><input class="ci" data-ci="${i}" value="${esc(c.t || "")}" aria-label="${6 + (i >> 1)}시 ${i % 2 ? "30분" : "정각"} 메모" autocomplete="off"></div>`; }
+  return h;
+}
 function dayCard(date, full) {
   const d = parse(date), D = S.days[date] || {}, sl = D.sleep || {};
   const today = date === ymd(new Date());
@@ -153,7 +158,7 @@ function dayCard(date, full) {
 <div class="box sleep"><div class="bt">수면</div><div class="row"><label>취침<input type="time" data-sf="sleep.bed" value="${esc(sl.bed || "")}"></label><label>기상<input type="time" data-sf="sleep.wake" value="${esc(sl.wake || "")}"></label></div><div class="qs">${["r", "y", "g"].map((k) => `<button class="qb ${k}${sl.q === k ? " on" : ""}" data-q="${k}" aria-label="수면의 질 ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</div></div>
 <div class="box"><div class="bt">해빗<button class="mini" data-act="habits">관리</button></div>${habitsInner(D)}</div>
 <div class="box"><div class="bt">to do<span class="lg">□ 미완 · ✓ 완료 · → 미룸</span></div>${todoInner("day", date)}</div>
-<div class="tt${S.tool === "text" ? " typing" : ""}"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><canvas class="hl" data-hl="${date}"></canvas><canvas data-ink="${date}"></canvas>${(D.tt || []).map((x) => `<textarea class="tx" data-tx="${x.id}" rows="1" style="left:${((x.x / LW) * 100).toFixed(2)}%;top:${((x.y / LH) * 100).toFixed(2)}%;width:${(98 - (x.x / LW) * 100).toFixed(2)}%" aria-label="타임테이블 글자">${esc(x.t)}</textarea>`).join("")}</div>
+<div class="tt${S.tool === "text" ? " typing" : ""}" data-tt="${date}"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><div class="cells">${cellsHTML(D)}</div></div>
 <div class="box retro"><div class="bt">하루 회고</div><textarea data-sf="retro" placeholder="오늘 하루는 어땠나요?">${esc(D.retro || "")}</textarea></div>
 </section>`;
 }
@@ -179,7 +184,7 @@ function planNav(wide) {
   const label = S.view === "week" ? `${f(wk)} – ${f(addDays(wk, 6))}` : `${S.date.getFullYear()}.${f(S.date)}`;
   const m = (k, n) => `<button data-mode="${k}" class="${S.inkMode === k ? "on" : ""}">${n}</button>`;
   const t = (k, n) => `<button data-tool="${k}" class="${S.tool === k ? "on" : ""}">${n}</button>`;
-  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">필기 ${m("pen", "S펜만")}${m("all", "손가락도")}<i></i>${t("pen", "펜")}${t("fine", "가는펜")}${t("hl", "형광펜")}${t("eraser", "지우개")}${t("text", "글자")}${PALS[S.tool] ? `<i></i>${PALS[S.tool].map((c) => `<button class="sw${S.col[S.tool] === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}` : ""}<i></i><button data-act="undo">되돌리기</button><button data-act="clearink">이 날 지우기</button><span id="pdbg" class="muted" aria-hidden="true"></span></div></div>`;
+  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">시간표 ${t("paint", "색칠")}${t("text", "글자")}<i></i>${CELLC.map((c) => `<button class="sw${S.tool === "paint" && S.paint === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}<button class="${S.tool === "paint" && !S.paint ? "on" : ""}" data-col="none">지우기</button><i></i>손가락 ${m("pen", "스크롤")}${m("all", "칠하기")}</div></div>`;
 }
 function planHTML() {
   const wide = isWide();
@@ -239,101 +244,51 @@ function render() {
   if (!S.user) { app.innerHTML = loginHTML(); return; }
   const sx = scrollX, sy = scrollY;
   app.innerHTML = headerHTML() + `<main id="main">${S.tab === "plan" ? planHTML() : S.tab === "habit" ? habitHTML() : S.tab === "review" ? reviewHTML() : moneyHTML()}</main>`;
-  if (S.tab === "plan") mountInk();
+  if (S.tab === "plan") mountGrid();
   scrollTo(sx, sy);
 }
 
-/* ---------- 손글씨 ---------- */
-const LW = 300, LH = 612, INKC = "#2b2a27";
-const r1 = (n) => Math.round(n * 10) / 10;
-const isBarrel = (e) => e.pointerType === "pen" && ((e.buttons & ~1) !== 0 || e.button === 2 || e.button === 5);
-const dbg = (e) => { const el = document.getElementById("pdbg"); if (el) el.textContent = `${e.pointerType} 버튼${e.buttons}`; };
-function drawSeg(cv, st, i) {
-  const p = st.p, t = st.k === "h" ? cv._hl : cv;
-  if (!t) return;
-  const ctx = t.getContext("2d"), kx = t.width / LW, ky = t.height / LH;
-  ctx.strokeStyle = st.c || INKC; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.lineWidth = st.k === "h" ? kx * 27 : st.k === "f" ? kx * 0.8 : kx * (0.9 + 1.5 * p[i + 2]);
-  ctx.beginPath();
-  if (i >= 3) ctx.moveTo(p[i - 3] * kx, p[i - 2] * ky); else ctx.moveTo(p[i] * kx, p[i + 1] * ky);
-  ctx.lineTo(p[i] * kx + 0.01, p[i + 1] * ky); ctx.stroke();
-}
-function redraw(cv) {
-  for (const c of [cv, cv._hl]) if (c) c.getContext("2d").clearRect(0, 0, c.width, c.height);
-  for (const s of S.ink[cv.dataset.ink] || []) for (let i = 0; i < s.p.length; i += 3) drawSeg(cv, s, i);
-}
-function mountInk() {
-  document.querySelectorAll("canvas[data-ink]").forEach((cv) => {
-    const date = cv.dataset.ink;
-    cv._hl = cv.parentElement.querySelector("canvas[data-hl]");
-    const fit = () => { for (const c of [cv, cv._hl]) { if (!c) continue; const r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1; c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr)); } redraw(cv); };
-    new ResizeObserver(fit).observe(cv);
-    let cur = null, touch = null, tap = null;
-    const pos = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * LW, ((e.clientY - r.top) / r.height) * LH]; };
-    const pr = (e) => (e.pointerType === "pen" ? e.pressure || 0.5 : 0.5);
-    const erase = (x, y) => {
-      const a = S.ink[date] || [];
-      const near = (s) => {
-        for (let i = 0; i < s.p.length; i += 3) {
-          const ax = s.p[i], ay = s.p[i + 1];
-          if (Math.hypot(ax - x, ay - y) < 7) return true;
-          if (i >= 3) { const bx = s.p[i - 3], by = s.p[i - 2], vx = ax - bx, vy = ay - by, l2 = vx * vx + vy * vy; if (l2 > 0) { const t = Math.max(0, Math.min(1, ((x - bx) * vx + (y - by) * vy) / l2)); if (Math.hypot(bx + t * vx - x, by + t * vy - y) < 7) return true; } }
-        }
-        return false;
-      };
-      const keep = a.filter((s) => !near(s));
-      if (keep.length !== a.length) { S.ink[date] = keep; cur.changed = true; redraw(cv); }
-    };
-    const drawCur = () => { redraw(cv); for (let i = 0; i < cur.p.length; i += 3) drawSeg(cv, cur, i); };
-    const setLine = (x, y) => {
-      const x0 = cur.p[0], y0 = cur.p[1], pr0 = cur.p[2], dx = x - x0, dy = y - y0;
-      if (Math.abs(dy) < Math.abs(dx) * 0.09) y = y0; else if (Math.abs(dx) < Math.abs(dy) * 0.09) x = x0; // 거의 수평·수직이면 딱 맞춤
-      cur.p = [x0, y0, pr0, r1(x), r1(y), pr0]; drawCur();
-    };
-    const holdArm = () => { const c = cur; clearTimeout(c.tm); c.tm = setTimeout(() => { if (cur === c && !c.line) { c.line = true; setLine(c.lx, c.ly); } }, 450); };
-    const holdWatch = (x, y) => { cur.lx = x; cur.ly = y; if (cur.k !== "h") return; if (Math.hypot(x - cur.ax, y - cur.ay) > 2.5) { cur.ax = x; cur.ay = y; holdArm(); } };
-    cv.addEventListener("contextmenu", (e) => e.preventDefault());
-    cv.addEventListener("pointerdown", (e) => {
-      S.lastInk = date; cv.setPointerCapture(e.pointerId);
-      tap = { x: e.clientX, y: e.clientY, moved: false };
-      if (e.pointerType === "touch" && S.inkMode === "pen") { touch = { x: e.clientX, y: e.clientY }; return; }
-      if (S.tool === "text") return;
-      S.drawing = true; const [x, y] = pos(e);
-      dbg(e); const barrel = isBarrel(e);
-      if (S.tool === "eraser" || barrel) { cur = { er: true, changed: false }; erase(x, y); return; }
-      cur = { p: [r1(x), r1(y), r1(pr(e) * 100) / 100], k: S.tool === "hl" ? "h" : S.tool === "fine" ? "f" : "p", c: S.col[S.tool] || INKC }; drawSeg(cv, cur, 0); cur.ax = cur.lx = x; cur.ay = cur.ly = y; if (cur.k === "h") holdArm();
-    });
-    cv.addEventListener("pointermove", (e) => {
-      dbg(e);
-      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap.moved = true;
-      if (cur && !cur.er && isBarrel(e)) { clearTimeout(cur.tm); cur = { er: true, changed: false }; redraw(cv); }
-      if (touch) { scrollBy(touch.x - e.clientX, touch.y - e.clientY); touch = { x: e.clientX, y: e.clientY }; return; }
-      if (!cur) return;
-      for (const ev of e.getCoalescedEvents?.() || [e]) {
-        const [x, y] = pos(ev);
-        if (cur.er) erase(x, y); else if (cur.line) { cur.lx = x; cur.ly = y; setLine(x, y); } else { cur.p.push(r1(x), r1(y), r1(pr(ev) * 100) / 100); drawSeg(cv, cur, cur.p.length - 3); holdWatch(x, y); }
+/* ---------- 타임테이블 (30분 칸) ---------- */
+function mountGrid() {
+  document.querySelectorAll(".tt").forEach((tt) => {
+    const date = tt.dataset.tt, cells = tt.querySelector(".cells");
+    const idx = (e) => { const r = cells.getBoundingClientRect(); return Math.max(0, Math.min(35, Math.floor(((e.clientY - r.top) / r.height) * 36))); };
+    const colorOf = (i) => S.days[date]?.cells?.[i]?.c || "";
+    let st = null;
+    const paintTo = (i) => {
+      const from = st.last; st.last = i;
+      for (let k = Math.min(from, i); k <= Math.max(from, i); k++) {
+        if (colorOf(k) === st.val) continue;
+        save(["days", date], S.days, date, { cells: { [k]: { c: st.val } } });
+        const el = cells.querySelector(`.cell[data-i="${k}"]`); if (el) el.style.background = st.val;
       }
+    };
+    cells.addEventListener("contextmenu", (e) => e.preventDefault());
+    cells.addEventListener("pointerdown", (e) => {
+      if (S.tool === "text") return; // 글자 모드: 칸을 눌러 바로 타이핑
+      const i = idx(e);
+      cells.setPointerCapture(e.pointerId);
+      if (e.pointerType === "touch" && S.inkMode === "pen") { st = { scroll: true, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, moved: false, i }; return; }
+      S.drawing = true;
+      st = { val: S.paint && colorOf(i) === S.paint ? "" : S.paint, last: i }; // 같은 색 칸에서 시작하면 지우기
+      paintTo(i);
+    });
+    cells.addEventListener("pointermove", (e) => {
+      if (!st) return;
+      if (st.scroll) {
+        if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) > 8) st.moved = true;
+        scrollBy(st.x - e.clientX, st.y - e.clientY); st.x = e.clientX; st.y = e.clientY; return;
+      }
+      for (const ev of e.getCoalescedEvents?.() || [e]) paintTo(idx(ev));
     });
     const end = (e) => {
-      const wasTap = tap && !tap.moved && e.type === "pointerup"; tap = null;
-      if (touch) touch = null;
-      if (S.tool === "text") { if (wasTap) addText(date, pos(e)); return; }
-      if (!cur) return;
-      clearTimeout(cur.tm);
-      if (cur.er) { if (cur.changed) saveInk(date); }
-      else { (S.ink[date] || (S.ink[date] = [])).push({ p: cur.p, k: cur.k, c: cur.c }); saveInk(date); }
-      cur = null; S.drawing = false;
+      if (!st) return;
+      const s0 = st; st = null; S.drawing = false;
+      if (s0.scroll && !s0.moved && e.type === "pointerup") cells.querySelector(`.ci[data-ci="${s0.i}"]`)?.focus(); // 손가락으로 톡 → 타이핑
       if (S.need) { S.need = false; softRender(); }
     };
-    cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+    cells.addEventListener("pointerup", end); cells.addEventListener("pointercancel", end);
   });
-}
-
-function addText(date, [x, y]) {
-  const id = uid();
-  save(["days", date], S.days, date, { tt: [...(S.days[date]?.tt || []), { id, x: r1(x), y: r1(y), t: "" }] });
-  render();
-  document.querySelector(`.tx[data-tx="${id}"]`)?.focus();
 }
 
 /* ---------- 시트(팝업) ---------- */
@@ -443,7 +398,7 @@ app.addEventListener("click", (e) => {
   if (d.habit && date) { const on = !S.days[date]?.habits?.[d.habit]; save(["days", date], S.days, date, { habits: { [d.habit]: on } }); render(); return; }
   if (d.cal) { S.date = parse(d.cal); rewatch(); render(); return; }
   if (d.mode) { S.inkMode = d.mode; render(); return; }
-  if (d.col) { S.col[S.tool] = d.col; render(); return; }
+  if (d.col) { S.paint = d.col === "none" ? "" : d.col; S.tool = "paint"; render(); return; }
   if (d.tool) { S.tool = d.tool; render(); return; }
   if (d.mid !== undefined) { const x = S.money.find((y) => y.id === d.mid); if (x) moneySheet(x); return; }
   if (d.mcat !== undefined) { const p = b.nextElementSibling, o = p.hidden; p.hidden = !o; b.setAttribute("aria-expanded", String(o)); return; }
@@ -465,8 +420,6 @@ app.addEventListener("click", (e) => {
     case "yprev": case "ynext": S.year += d.act === "ynext" ? 1 : -1; rewatch(); render(); break;
     case "addmoney": moneySheet(); break;
     case "mcats": catSheet(); break;
-    case "undo": { const k = S.lastInk || ymd(S.date), a = S.ink[k]; if (a?.length) { a.pop(); saveInk(k); document.querySelectorAll(`canvas[data-ink="${k}"]`).forEach(redraw); } break; }
-    case "clearink": { const k = S.lastInk || ymd(S.date); if (S.ink[k]?.length && confirm(`${k} 손글씨를 모두 지울까요?`)) { S.ink[k] = []; saveInk(k); document.querySelectorAll(`canvas[data-ink="${k}"]`).forEach(redraw); } break; }
     case "logout": if (confirm("로그아웃할까요?")) { flushAll(); signOut(auth); } break;
   }
 });
@@ -475,9 +428,8 @@ app.addEventListener("input", (e) => {
   if (t.dataset.sf && day) {
     const [a, c] = t.dataset.sf.split(".");
     save(["days", day.dataset.date], S.days, day.dataset.date, c ? { [a]: { [c]: t.value } } : { [a]: t.value });
-  } else if (t.dataset.tx && day) {
-    const date = day.dataset.date;
-    save(["days", date], S.days, date, { tt: (S.days[date]?.tt || []).map((x) => (x.id === t.dataset.tx ? { ...x, t: t.value } : x)) });
+  } else if (t.dataset.ci !== undefined && day) {
+    save(["days", day.dataset.date], S.days, day.dataset.date, { cells: { [t.dataset.ci]: { t: t.value } } });
   } else if (t.dataset.rv) {
     const y = String(S.year);
     save(["review", y], S.review, y, { ["m" + t.dataset.rv]: t.value });
@@ -497,15 +449,6 @@ app.addEventListener("keydown", (e) => {
 });
 app.addEventListener("change", (e) => {
   if (e.target.dataset.in === "jump" && e.target.value) { S.date = parse(e.target.value); rewatch(); render(); }
-});
-
-app.addEventListener("focusout", (e) => {
-  const t = e.target;
-  if (t.dataset?.tx && !t.value.trim()) {
-    const date = t.closest(".day").dataset.date;
-    save(["days", date], S.days, date, { tt: (S.days[date]?.tt || []).filter((x) => x.id !== t.dataset.tx) });
-    render();
-  }
 });
 
 async function doLogin() {
