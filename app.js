@@ -252,26 +252,33 @@ function render() {
 function mountGrid() {
   document.querySelectorAll(".tt").forEach((tt) => {
     const date = tt.dataset.tt, cells = tt.querySelector(".cells");
-    const idx = (e) => { const r = cells.getBoundingClientRect(); return Math.max(0, Math.min(35, Math.floor(((e.clientY - r.top) / r.height) * 36))); };
+    // 한 시간 = 한 줄, 왼쪽 칸 = 정각~29분(짝수 번호), 오른쪽 칸 = 30~59분(홀수 번호)
+    const idx = (x, y) => {
+      const r = cells.getBoundingClientRect();
+      const row = Math.max(0, Math.min(17, Math.floor(((y - r.top) / r.height) * 18)));
+      return row * 2 + (x - r.left < r.width / 2 ? 0 : 1);
+    };
     const colorOf = (i) => S.days[date]?.cells?.[i]?.c || "";
     let st = null;
-    const paintTo = (i) => {
-      const from = st.last; st.last = i;
-      for (let k = Math.min(from, i); k <= Math.max(from, i); k++) {
-        if (colorOf(k) === st.val) continue;
-        save(["days", date], S.days, date, { cells: { [k]: { c: st.val } } });
-        const el = cells.querySelector(`.cell[data-i="${k}"]`); if (el) el.style.background = st.val;
-      }
+    const paintCell = (k) => {
+      if (colorOf(k) === st.val) return;
+      save(["days", date], S.days, date, { cells: { [k]: { c: st.val } } });
+      const el = cells.querySelector(`.cell[data-i="${k}"]`); if (el) el.style.background = st.val;
+    };
+    const paintTo = (x, y) => {
+      const a0 = st.lx, b0 = st.ly; st.lx = x; st.ly = y;
+      const n = Math.max(1, Math.ceil(Math.hypot(x - a0, y - b0) / 4)); // 빠르게 그어도 지나간 칸을 빠짐없이
+      for (let q = 1; q <= n; q++) paintCell(idx(a0 + ((x - a0) * q) / n, b0 + ((y - b0) * q) / n));
     };
     cells.addEventListener("contextmenu", (e) => e.preventDefault());
     cells.addEventListener("pointerdown", (e) => {
       if (S.tool === "text") return; // 글자 모드: 칸을 눌러 바로 타이핑
-      const i = idx(e);
+      const i = idx(e.clientX, e.clientY);
       cells.setPointerCapture(e.pointerId);
       if (e.pointerType === "touch" && S.inkMode === "pen") { st = { scroll: true, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, moved: false, i }; return; }
       S.drawing = true;
-      st = { val: S.paint && colorOf(i) === S.paint ? "" : S.paint, last: i }; // 같은 색 칸에서 시작하면 지우기
-      paintTo(i);
+      st = { val: S.paint && colorOf(i) === S.paint ? "" : S.paint, lx: e.clientX, ly: e.clientY }; // 같은 색 칸에서 시작하면 지우기
+      paintCell(i);
     });
     cells.addEventListener("pointermove", (e) => {
       if (!st) return;
@@ -279,7 +286,7 @@ function mountGrid() {
         if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) > 8) st.moved = true;
         scrollBy(st.x - e.clientX, st.y - e.clientY); st.x = e.clientX; st.y = e.clientY; return;
       }
-      for (const ev of e.getCoalescedEvents?.() || [e]) paintTo(idx(ev));
+      for (const ev of e.getCoalescedEvents?.() || [e]) paintTo(ev.clientX, ev.clientY);
     });
     const end = (e) => {
       if (!st) return;

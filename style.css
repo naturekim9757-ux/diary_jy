@@ -211,3 +211,10 @@ details.weekbox summary{cursor:pointer;font-size:12px;color:var(--soft)}
 .ci:focus{outline:1px solid var(--blue);background:rgba(255,253,248,.65);z-index:3}
 
 .lrow .mv{color:var(--soft);font-size:15px;padding:0 6px}
+
+/* 30분 칸을 좌우로: 한 시간 = 한 줄, 왼쪽 정각~29분 / 오른쪽 30~59분 */
+.tt{height:calc(18*var(--row,28px))}
+.day.full .tt{--row:44px}
+.cells{grid-template-rows:repeat(18,1fr);grid-template-columns:1fr 1fr}
+.cell{border-bottom:1px solid var(--line)}
+.cell:nth-child(odd){border-right:1px dotted var(--line)}
