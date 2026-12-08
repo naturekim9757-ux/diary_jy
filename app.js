@@ -141,14 +141,15 @@ function headerHTML() {
   const t = (k, n) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${n}</button>`;
   return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "Yearbook")}${t("wish", "Wishlist")}${t("books", "Books")}</nav>${localStorage.getItem("imported1") ? "" : `<button class="ghost" data-act="imp">기존 기록 가져오기</button>`}<button class="ghost" data-act="logout">로그아웃</button></header>`;
 }
-const getTodos = (scope, key) => (scope === "day" ? S.days[key]?.todos : S.weeks[key]?.todos) || [];
+const getTodos = (scope, key) => (scope === "day" ? S.days[key]?.todos : scope === "wdone" ? S.weeks[key]?.dones : S.weeks[key]?.todos) || [];
 function setTodos(scope, key, arr) {
   if (scope === "day") save(["days", key], S.days, key, { todos: arr });
+  else if (scope === "wdone") save(["weeks", key], S.weeks, key, { dones: arr });
   else save(["weeks", key], S.weeks, key, { todos: arr });
 }
 function todoInner(scope, key) {
   const items = getTodos(scope, key);
-  return `<div class="todos" data-scope="${scope}" data-key="${key}">${items.map((t) => `<div class="td s${t.s}" data-id="${t.id}"><button class="cb" data-act="tcycle" aria-label="${TNAME[t.s]} (누르면 바뀌어요)" title="${TNAME[t.s]}">${TMARK[t.s]}</button><input class="tin" data-in="ttext" value="${esc(t.t)}" aria-label="할 일"><button class="x" data-act="tdel" aria-label="삭제">×</button></div>`).join("")}<div class="td"><input class="tadd" data-in="tadd" placeholder="+ 추가" enterkeyhint="done"><button class="x" data-act="tadd" aria-label="추가">＋</button></div></div>`;
+  return `<div class="todos" data-scope="${scope}" data-key="${key}">${items.map((t) => `<div class="td s${t.s}${scope === "wdone" ? " plain" : ""}" data-id="${t.id}">${scope === "wdone" ? "" : `<button class="cb" data-act="tcycle" aria-label="${TNAME[t.s]} (누르면 바뀌어요)" title="${TNAME[t.s]}">${TMARK[t.s]}</button>`}<input class="tin" data-in="ttext" value="${esc(t.t)}" aria-label="할 일"><button class="x" data-act="tdel" aria-label="삭제">×</button></div>`).join("")}<div class="td"><input class="tadd" data-in="tadd" placeholder="+ 추가" enterkeyhint="done"><button class="x" data-act="tadd" aria-label="추가">＋</button></div></div>`;
 }
 function habitsInner(D) {
   if (!S.habits.length) return `<button class="mini" data-act="habits">+ 습관 추가</button>`;
@@ -209,10 +210,10 @@ function planHTML() {
   const wide = isWide();
   if (!wide) S.view = "day";
   const wk = monday(S.date), wkey = ymd(wk);
-  const side = wide ? `<aside class="side">${miniCal()}<div class="box"><div class="bt">이번 주 to do</div>${todoInner("week", wkey)}</div></aside>` : "";
+  const side = wide ? `<aside class="side">${miniCal()}<div class="box"><div class="bt">이번 주 to do</div>${todoInner("week", wkey)}</div><div class="box"><div class="bt">done list👍</div>${todoInner("wdone", wkey)}</div></aside>` : "";
   const main = S.view === "week"
     ? `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map((i) => dayCard(ymd(addDays(wk, i)), false)).join("")}</div>`
-    : `<div class="dayview">${wide ? "" : `<details class="box weekbox"><summary>이번 주 to do</summary>${todoInner("week", wkey)}</details>`}${dayCard(ymd(S.date), true)}</div>`;
+    : `<div class="dayview">${wide ? "" : `<details class="box weekbox"><summary>이번 주 to do</summary>${todoInner("week", wkey)}<div class="bt">done list👍</div>${todoInner("wdone", wkey)}</details>`}${dayCard(ymd(S.date), true)}</div>`;
   return `<div class="planwrap${wide ? " wide" : ""}">${side}<div class="planmain">${planNav(wide)}${main}</div></div>`;
 }
 function habitHTML() {
