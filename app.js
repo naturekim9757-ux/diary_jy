@@ -318,7 +318,7 @@ function habitSheet() {
   openSheet("", (sheet, close) => {
     let ty = "check";
     const draw = () => {
-      sheet.innerHTML = `<h2>습관 관리</h2>${S.habits.map((x) => `<div class="lrow"><span>${esc(x.name)}</span><small class="muted">${x.type === "color" ? "색깔" : "체크"}</small><button data-del="${esc(x.id)}" aria-label="${esc(x.name)} 삭제">×</button></div>`).join("") || `<p class="muted">아직 없어요.</p>`}<div class="addrow"><input placeholder="새 습관 이름" aria-label="새 습관 이름"></div><div class="seg" style="margin-top:8px"><button data-ty="check" class="${ty === "check" ? "on" : ""}">체크 (했다/안 했다)</button><button data-ty="color" class="${ty === "color" ? "on" : ""}">색깔 (초·노·빨·검정=아픔)</button></div><div class="addrow"><button data-add style="flex:1;padding:8px 0">추가</button></div><div class="acts"><button class="pri" data-close>완료</button></div>`;
+      sheet.innerHTML = `<h2>습관 관리</h2>${S.habits.map((x) => `<div class="lrow"><span>${esc(x.name)}</span><small class="muted">${x.type === "color" ? "색깔" : "체크"}</small><button class="mv" data-mv="-1" data-id="${esc(x.id)}" aria-label="${esc(x.name)} 위로">↑</button><button class="mv" data-mv="1" data-id="${esc(x.id)}" aria-label="${esc(x.name)} 아래로">↓</button><button data-del="${esc(x.id)}" aria-label="${esc(x.name)} 삭제">×</button></div>`).join("") || `<p class="muted">아직 없어요.</p>`}<div class="addrow"><input placeholder="새 습관 이름" aria-label="새 습관 이름"></div><div class="seg" style="margin-top:8px"><button data-ty="check" class="${ty === "check" ? "on" : ""}">체크 (했다/안 했다)</button><button data-ty="color" class="${ty === "color" ? "on" : ""}">색깔 (초·노·빨·검정=아픔)</button></div><div class="addrow"><button data-add style="flex:1;padding:8px 0">추가</button></div><div class="acts"><button class="pri" data-close>완료</button></div>`;
       const inp = sheet.querySelector("input");
       const add = () => { const v = inp.value.trim(); if (v) { set([...S.habits, { id: uid(), name: v, type: ty }]); draw(); sheet.querySelector("input").focus(); } };
       sheet.querySelector("[data-add]").onclick = add;
@@ -328,6 +328,11 @@ function habitSheet() {
         const x = S.habits.find((y) => y.id === b.dataset.del);
         if (!confirm(`"${x?.name}" 습관을 삭제할까요?\n지난 기록은 화면에서 보이지 않게 돼요.`)) return;
         set(S.habits.filter((y) => y.id !== b.dataset.del)); draw();
+      }));
+      sheet.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => {
+        const a = [...S.habits], i = a.findIndex((y) => y.id === b.dataset.id), j = i + Number(b.dataset.mv);
+        if (i < 0 || j < 0 || j >= a.length) return;
+        [a[i], a[j]] = [a[j], a[i]]; set(a); draw();
       }));
       sheet.querySelector("[data-close]").onclick = close;
     };
