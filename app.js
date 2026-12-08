@@ -179,7 +179,7 @@ function planNav(wide) {
   const label = S.view === "week" ? `${f(wk)} – ${f(addDays(wk, 6))}` : `${S.date.getFullYear()}.${f(S.date)}`;
   const m = (k, n) => `<button data-mode="${k}" class="${S.inkMode === k ? "on" : ""}">${n}</button>`;
   const t = (k, n) => `<button data-tool="${k}" class="${S.tool === k ? "on" : ""}">${n}</button>`;
-  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">필기 ${m("pen", "S펜만")}${m("all", "손가락도")}<i></i>${t("pen", "펜")}${t("fine", "가는펜")}${t("hl", "형광펜")}${t("eraser", "지우개")}${t("text", "글자")}${PALS[S.tool] ? `<i></i>${PALS[S.tool].map((c) => `<button class="sw${S.col[S.tool] === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}` : ""}<i></i><button data-act="undo">되돌리기</button><button data-act="clearink">이 날 지우기</button></div></div>`;
+  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">필기 ${m("pen", "S펜만")}${m("all", "손가락도")}<i></i>${t("pen", "펜")}${t("fine", "가는펜")}${t("hl", "형광펜")}${t("eraser", "지우개")}${t("text", "글자")}${PALS[S.tool] ? `<i></i>${PALS[S.tool].map((c) => `<button class="sw${S.col[S.tool] === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}` : ""}<i></i><button data-act="undo">되돌리기</button><button data-act="clearink">이 날 지우기</button><span id="pdbg" class="muted" aria-hidden="true"></span></div></div>`;
 }
 function planHTML() {
   const wide = isWide();
@@ -246,12 +246,14 @@ function render() {
 /* ---------- 손글씨 ---------- */
 const LW = 300, LH = 612, INKC = "#2b2a27";
 const r1 = (n) => Math.round(n * 10) / 10;
+const isBarrel = (e) => e.pointerType === "pen" && ((e.buttons & ~1) !== 0 || e.button === 2 || e.button === 5);
+const dbg = (e) => { const el = document.getElementById("pdbg"); if (el) el.textContent = `${e.pointerType} 버튼${e.buttons}`; };
 function drawSeg(cv, st, i) {
   const p = st.p, t = st.k === "h" ? cv._hl : cv;
   if (!t) return;
   const ctx = t.getContext("2d"), kx = t.width / LW, ky = t.height / LH;
   ctx.strokeStyle = st.c || INKC; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.lineWidth = st.k === "h" ? kx * 9 : st.k === "f" ? kx * 0.8 : kx * (0.9 + 1.5 * p[i + 2]);
+  ctx.lineWidth = st.k === "h" ? kx * 27 : st.k === "f" ? kx * 0.8 : kx * (0.9 + 1.5 * p[i + 2]);
   ctx.beginPath();
   if (i >= 3) ctx.moveTo(p[i - 3] * kx, p[i - 2] * ky); else ctx.moveTo(p[i] * kx, p[i + 1] * ky);
   ctx.lineTo(p[i] * kx + 0.01, p[i + 1] * ky); ctx.stroke();
@@ -281,12 +283,14 @@ function mountInk() {
       if (e.pointerType === "touch" && S.inkMode === "pen") { touch = { x: e.clientX, y: e.clientY }; return; }
       if (S.tool === "text") return;
       S.drawing = true; const [x, y] = pos(e);
-      const barrel = e.pointerType === "pen" && (e.buttons & 34); // S펜 버튼(2) 또는 지우개 끝(32)
+      dbg(e); const barrel = isBarrel(e);
       if (S.tool === "eraser" || barrel) { cur = { er: true, changed: false }; erase(x, y); return; }
       cur = { p: [r1(x), r1(y), r1(pr(e) * 100) / 100], k: S.tool === "hl" ? "h" : S.tool === "fine" ? "f" : "p", c: S.col[S.tool] || INKC }; drawSeg(cv, cur, 0);
     });
     cv.addEventListener("pointermove", (e) => {
+      dbg(e);
       if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap.moved = true;
+      if (cur && !cur.er && isBarrel(e)) { cur = { er: true, changed: false }; redraw(cv); }
       if (touch) { scrollBy(touch.x - e.clientX, touch.y - e.clientY); touch = { x: e.clientX, y: e.clientY }; return; }
       if (!cur) return;
       for (const ev of e.getCoalescedEvents?.() || [e]) {
