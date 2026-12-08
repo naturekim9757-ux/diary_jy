@@ -273,9 +273,25 @@ function mountInk() {
     const pr = (e) => (e.pointerType === "pen" ? e.pressure || 0.5 : 0.5);
     const erase = (x, y) => {
       const a = S.ink[date] || [];
-      const keep = a.filter((s) => { for (let i = 0; i < s.p.length; i += 3) if (Math.hypot(s.p[i] - x, s.p[i + 1] - y) < 7) return false; return true; });
+      const near = (s) => {
+        for (let i = 0; i < s.p.length; i += 3) {
+          const ax = s.p[i], ay = s.p[i + 1];
+          if (Math.hypot(ax - x, ay - y) < 7) return true;
+          if (i >= 3) { const bx = s.p[i - 3], by = s.p[i - 2], vx = ax - bx, vy = ay - by, l2 = vx * vx + vy * vy; if (l2 > 0) { const t = Math.max(0, Math.min(1, ((x - bx) * vx + (y - by) * vy) / l2)); if (Math.hypot(bx + t * vx - x, by + t * vy - y) < 7) return true; } }
+        }
+        return false;
+      };
+      const keep = a.filter((s) => !near(s));
       if (keep.length !== a.length) { S.ink[date] = keep; cur.changed = true; redraw(cv); }
     };
+    const drawCur = () => { redraw(cv); for (let i = 0; i < cur.p.length; i += 3) drawSeg(cv, cur, i); };
+    const setLine = (x, y) => {
+      const x0 = cur.p[0], y0 = cur.p[1], pr0 = cur.p[2], dx = x - x0, dy = y - y0;
+      if (Math.abs(dy) < Math.abs(dx) * 0.09) y = y0; else if (Math.abs(dx) < Math.abs(dy) * 0.09) x = x0; // 거의 수평·수직이면 딱 맞춤
+      cur.p = [x0, y0, pr0, r1(x), r1(y), pr0]; drawCur();
+    };
+    const holdArm = () => { const c = cur; clearTimeout(c.tm); c.tm = setTimeout(() => { if (cur === c && !c.line) { c.line = true; setLine(c.lx, c.ly); } }, 450); };
+    const holdWatch = (x, y) => { cur.lx = x; cur.ly = y; if (cur.k !== "h") return; if (Math.hypot(x - cur.ax, y - cur.ay) > 2.5) { cur.ax = x; cur.ay = y; holdArm(); } };
     cv.addEventListener("contextmenu", (e) => e.preventDefault());
     cv.addEventListener("pointerdown", (e) => {
       S.lastInk = date; cv.setPointerCapture(e.pointerId);
@@ -285,17 +301,17 @@ function mountInk() {
       S.drawing = true; const [x, y] = pos(e);
       dbg(e); const barrel = isBarrel(e);
       if (S.tool === "eraser" || barrel) { cur = { er: true, changed: false }; erase(x, y); return; }
-      cur = { p: [r1(x), r1(y), r1(pr(e) * 100) / 100], k: S.tool === "hl" ? "h" : S.tool === "fine" ? "f" : "p", c: S.col[S.tool] || INKC }; drawSeg(cv, cur, 0);
+      cur = { p: [r1(x), r1(y), r1(pr(e) * 100) / 100], k: S.tool === "hl" ? "h" : S.tool === "fine" ? "f" : "p", c: S.col[S.tool] || INKC }; drawSeg(cv, cur, 0); cur.ax = cur.lx = x; cur.ay = cur.ly = y; if (cur.k === "h") holdArm();
     });
     cv.addEventListener("pointermove", (e) => {
       dbg(e);
       if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap.moved = true;
-      if (cur && !cur.er && isBarrel(e)) { cur = { er: true, changed: false }; redraw(cv); }
+      if (cur && !cur.er && isBarrel(e)) { clearTimeout(cur.tm); cur = { er: true, changed: false }; redraw(cv); }
       if (touch) { scrollBy(touch.x - e.clientX, touch.y - e.clientY); touch = { x: e.clientX, y: e.clientY }; return; }
       if (!cur) return;
       for (const ev of e.getCoalescedEvents?.() || [e]) {
         const [x, y] = pos(ev);
-        if (cur.er) erase(x, y); else { cur.p.push(r1(x), r1(y), r1(pr(ev) * 100) / 100); drawSeg(cv, cur, cur.p.length - 3); }
+        if (cur.er) erase(x, y); else if (cur.line) { cur.lx = x; cur.ly = y; setLine(x, y); } else { cur.p.push(r1(x), r1(y), r1(pr(ev) * 100) / 100); drawSeg(cv, cur, cur.p.length - 3); holdWatch(x, y); }
       }
     });
     const end = (e) => {
@@ -303,6 +319,7 @@ function mountInk() {
       if (touch) touch = null;
       if (S.tool === "text") { if (wasTap) addText(date, pos(e)); return; }
       if (!cur) return;
+      clearTimeout(cur.tm);
       if (cur.er) { if (cur.changed) saveInk(date); }
       else { (S.ink[date] || (S.ink[date] = [])).push({ p: cur.p, k: cur.k, c: cur.c }); saveInk(date); }
       cur = null; S.drawing = false;
