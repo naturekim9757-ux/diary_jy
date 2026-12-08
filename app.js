@@ -139,7 +139,7 @@ function loginHTML(err) {
 }
 function headerHTML() {
   const t = (k, n) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${n}</button>`;
-  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "Yearbook")}${t("wish", "Wishlist")}${t("books", "Books")}</nav><button class="ghost" data-act="logout">로그아웃</button></header>`;
+  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "Yearbook")}${t("wish", "Wishlist")}${t("books", "Books")}</nav>${localStorage.getItem("imported1") ? "" : `<button class="ghost" data-act="imp">기존 기록 가져오기</button>`}<button class="ghost" data-act="logout">로그아웃</button></header>`;
 }
 const getTodos = (scope, key) => (scope === "day" ? S.days[key]?.todos : S.weeks[key]?.todos) || [];
 function setTodos(scope, key, arr) {
@@ -256,7 +256,7 @@ function reviewHTML() {
     const n = i + 1, cur = now.getFullYear() === y && now.getMonth() === i;
     return `<section class="box rv"><div class="bt${cur ? " cur" : ""}">${n}월</div><div class="rvh">Goals✨</div><textarea data-rv="g${n}" placeholder="이달의 목표" aria-label="${n}월 Goals">${esc(D["g" + n] || "")}</textarea><div class="rvh">Review💫</div><textarea data-rv="m${n}" placeholder="좋아한 노래·콘텐츠, 이달의 이벤트…" aria-label="${n}월 Review">${esc(D["m" + n] || "")}</textarea></section>`;
   }).join("");
-  return `<div class="nav"><button data-act="yprev" aria-label="이전 해">‹</button><span class="ttl">${y}</span><button data-act="ynext" aria-label="다음 해">›</button></div><div class="rvgrid">${cards}</div>`;
+  return `<div class="nav"><button data-act="yprev" aria-label="이전 해">‹</button><span class="ttl">${y}</span><button data-act="ynext" aria-label="다음 해">›</button><input class="ygoal" data-rv="yg" value="${esc(D.yg || "")}" placeholder="올해의 목표 (짧게)" maxlength="80" autocomplete="off" aria-label="${y}년 목표"></div><div class="rvgrid">${cards}</div>`;
 }
 const num = (v) => Number(String(v ?? "").replace(/[^0-9.]/g, "")) || 0;
 const hrefOf = (u) => (/^https?:\/\//i.test(u) ? u : "https://" + u);
@@ -493,6 +493,7 @@ app.addEventListener("click", (e) => {
     case "byprev": case "bynext": S.bookYear += d.act === "bynext" ? 1 : -1; render(); break;
     case "addmoney": moneySheet(); break;
     case "mcats": catSheet(); break;
+    case "imp": importLegacy(); break;
     case "logout": if (confirm("로그아웃할까요?")) { flushAll(); signOut(auth); } break;
   }
 });
@@ -581,3 +582,14 @@ matchMedia("(min-width:900px)").addEventListener("change", (e) => { S.view = e.m
 addEventListener("online", render); addEventListener("offline", render);
 render();
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(console.error));
+
+async function importLegacy() {
+  if (!confirm("기존 아티팩트의 가계부(12월 이후)와 Books 기록을 가져올까요? 한 번만 하세요.")) return;
+  try {
+    const D = (await import("./import-data.js?v=1")).default;
+    const put = (c, r) => { const { id, ...data } = r; return setDoc(ref(c, id), data); };
+    await Promise.all([...D.money.map((r) => put("money", r)), ...D.books.map((r) => put("books", r)), ...D.bookwish.map((r) => put("bookwish", r))]);
+    try { localStorage.setItem("imported1", "1"); } catch (e) {}
+    alert(`가져왔어요: 가계부 ${D.money.length}건, 책 ${D.books.length}권, 읽고 싶은 책 ${D.bookwish.length}권`); render();
+  } catch (e) { console.error(e); alert("가져오지 못했어요. 인터넷 연결을 확인해 주세요."); }
+}
