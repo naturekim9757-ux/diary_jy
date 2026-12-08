@@ -136,7 +136,7 @@ function setTodos(scope, key, arr) {
 }
 function todoInner(scope, key) {
   const items = getTodos(scope, key);
-  return `<div class="todos" data-scope="${scope}" data-key="${key}">${items.map((t) => `<div class="td s${t.s}" data-id="${t.id}"><button class="cb" data-act="tcycle" aria-label="${TNAME[t.s]} (누르면 바뀌어요)" title="${TNAME[t.s]}">${TMARK[t.s]}</button><input class="tin" data-in="ttext" value="${esc(t.t)}" aria-label="할 일"><button class="x" data-act="tdel" aria-label="삭제">×</button></div>`).join("")}<input class="tadd" data-in="tadd" placeholder="+ 추가"></div>`;
+  return `<div class="todos" data-scope="${scope}" data-key="${key}">${items.map((t) => `<div class="td s${t.s}" data-id="${t.id}"><button class="cb" data-act="tcycle" aria-label="${TNAME[t.s]} (누르면 바뀌어요)" title="${TNAME[t.s]}">${TMARK[t.s]}</button><input class="tin" data-in="ttext" value="${esc(t.t)}" aria-label="할 일"><button class="x" data-act="tdel" aria-label="삭제">×</button></div>`).join("")}<div class="td"><input class="tadd" data-in="tadd" placeholder="+ 추가" enterkeyhint="done"><button class="x" data-act="tadd" aria-label="추가">＋</button></div></div>`;
 }
 function habitsInner(D) {
   if (!S.habits.length) return `<button class="mini" data-act="habits">+ 습관 추가</button>`;
@@ -184,7 +184,7 @@ function planNav(wide) {
   const label = S.view === "week" ? `${f(wk)} – ${f(addDays(wk, 6))}` : `${S.date.getFullYear()}.${f(S.date)}`;
   const m = (k, n) => `<button data-mode="${k}" class="${S.inkMode === k ? "on" : ""}">${n}</button>`;
   const t = (k, n) => `<button data-tool="${k}" class="${S.tool === k ? "on" : ""}">${n}</button>`;
-  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">시간표 ${t("paint", "색칠")}${t("text", "글자")}<i></i>${CELLC.map((c) => `<button class="sw${S.tool === "paint" && S.paint === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}<button class="${S.tool === "paint" && !S.paint ? "on" : ""}" data-col="none">지우기</button><i></i>손가락 ${m("pen", "스크롤")}${m("all", "칠하기")}</div></div>`;
+  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">시간표 ${t("paint", "색칠 모드")}${t("text", "글자 모드")}<i></i>${CELLC.map((c) => `<button class="sw${S.tool === "paint" && S.paint === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}<button class="${S.tool === "paint" && !S.paint ? "on" : ""}" data-col="none">지우기</button><i></i>${m("pen", "손가락=화면 이동")}${m("all", "손가락=색칠")}</div></div>`;
 }
 function planHTML() {
   const wide = isWide();
@@ -402,7 +402,7 @@ app.addEventListener("click", (e) => {
   }
   if (d.habit && date) { const on = !S.days[date]?.habits?.[d.habit]; save(["days", date], S.days, date, { habits: { [d.habit]: on } }); render(); return; }
   if (d.cal) { S.date = parse(d.cal); rewatch(); render(); return; }
-  if (d.mode) { S.inkMode = d.mode; render(); return; }
+  if (d.mode) { S.inkMode = d.mode; if (d.mode === "all") S.tool = "paint"; render(); return; }
   if (d.col) { S.paint = d.col === "none" ? "" : d.col; S.tool = "paint"; render(); return; }
   if (d.tool) { S.tool = d.tool; render(); return; }
   if (d.mid !== undefined) { const x = S.money.find((y) => y.id === d.mid); if (x) moneySheet(x); return; }
@@ -414,6 +414,7 @@ app.addEventListener("click", (e) => {
     case "today": S.date = new Date(); rewatch(); render(); break;
     case "view": S.view = S.view === "week" ? "day" : "week"; render(); break;
     case "calprev": case "calnext": { const n = d.act === "calnext" ? 1 : -1; const t = shiftMonth(S.date, n); S.date = new Date(t.getFullYear(), t.getMonth(), Math.min(S.date.getDate(), endOfMonth(t).getDate())); rewatch(); render(); break; }
+    case "tadd": { const inp = b.closest(".td").querySelector(".tadd"); addTodo(inp); break; }
     case "tcycle": case "tdel": {
       const id = b.closest(".td").dataset.id, items = getTodos(box.dataset.scope, box.dataset.key);
       const next = d.act === "tdel" ? items.filter((t) => t.id !== id) : items.map((t) => (t.id === id ? { ...t, s: (t.s + 1) % 3 } : t));
@@ -443,17 +444,28 @@ app.addEventListener("input", (e) => {
     setTodos(box.dataset.scope, box.dataset.key, getTodos(box.dataset.scope, box.dataset.key).map((x) => (x.id === id ? { ...x, t: t.value } : x)));
   }
 });
+let lastTodo = { k: "", t: "", at: 0 };
+function addTodo(inp) {
+  const text = inp.value.trim(), box = inp.closest(".todos");
+  if (!text || !box) return;
+  const { scope, key } = box.dataset, k = scope + key;
+  if (lastTodo.k === k && lastTodo.t === text && Date.now() - lastTodo.at < 800) return; // Enter와 change가 겹쳐 두 번 들어가는 것 방지
+  lastTodo = { k, t: text, at: Date.now() };
+  setTodos(scope, key, [...getTodos(scope, key), { id: uid(), t: text, s: 0 }]);
+  render();
+}
 app.addEventListener("keydown", (e) => {
   const t = e.target;
-  if (t.dataset?.in === "tadd" && e.key === "Enter" && !e.isComposing && t.value.trim()) {
-    const box = t.closest(".todos"), { scope, key } = box.dataset;
-    setTodos(scope, key, [...getTodos(scope, key), { id: uid(), t: t.value.trim(), s: 0 }]);
-    render();
-    document.querySelector(`.todos[data-scope="${scope}"][data-key="${key}"] .tadd`)?.focus();
+  if (t.dataset?.in === "tadd" && (e.key === "Enter" || e.keyCode === 13) && !e.isComposing) {
+    e.preventDefault(); addTodo(t);
+    const box = t.closest(".todos");
+    document.querySelector(`.todos[data-scope="${box.dataset.scope}"][data-key="${box.dataset.key}"] .tadd`)?.focus();
   }
 });
 app.addEventListener("change", (e) => {
-  if (e.target.dataset.in === "jump" && e.target.value) { S.date = parse(e.target.value); rewatch(); render(); }
+  const t = e.target;
+  if (t.dataset.in === "jump" && t.value) { S.date = parse(t.value); rewatch(); render(); }
+  else if (t.dataset.in === "tadd") addTodo(t); // 폰 키보드의 완료/엔터, 칸을 벗어날 때도 추가
 });
 
 async function doLogin() {
