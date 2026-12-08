@@ -42,7 +42,7 @@ const deepMerge = (a, b) => {
 const S = {
   ready: false, user: null, tab: "plan", view: isWide() ? "week" : "day",
   date: new Date(), month: firstOfMonth(new Date()),
-  days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(), wishMap: {}, bookMap: {}, bwishMap: {}, bookYear: new Date().getFullYear(),
+  days: {}, ink: {}, fixed: [], flog: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(), wishMap: {}, bookMap: {}, bwishMap: {}, bookYear: new Date().getFullYear(),
   inkMode: "pen", tool: "paint", paint: "#e2e2df", lastInk: null, drawing: false, need: false,
 };
 const ref = (...p) => doc(db, "users", S.user.uid, ...p);
@@ -112,6 +112,7 @@ function startWatch() {
   const u = S.user.uid;
   watch("habits", doc(db, "users", u, "meta", "habits"), (s) => { S.habits = s.data()?.list || []; soft(s); });
   watch("cats", doc(db, "users", u, "meta", "mcats"), (s) => { S.cats = s.data()?.list || DEF_CATS; soft(s); });
+  watch("fixed", doc(db, "users", u, "meta", "fixed"), (s) => { S.fixed = s.data()?.list || []; soft(s); });
   rewatch();
 }
 function rewatch() {
@@ -126,7 +127,8 @@ function rewatch() {
     const ym = `${S.month.getFullYear()}-${pad(S.month.getMonth() + 1)}`;
     const q = query(collection(db, "users", S.user.uid, "money"), where("date", ">=", ym + "-01"), where("date", "<=", ym + "-31"));
     watch("money", q, (snap) => { S.money = snap.docs.map((d) => ({ id: d.id, ...d.data() })); soft(snap); });
-  } else { subs.money?.(); delete subs.money; }
+    watch("flog", ref("fixedlog", ym), (s) => { if (!pend["fixedlog/" + ym]) S.flog[ym] = s.data() || {}; soft(s); });
+  } else { subs.money?.(); delete subs.money; subs.flog?.(); delete subs.flog; }
   if (S.tab === "review") { const y = String(S.year); watch("review", ref("review", y), (s) => { if (!pend["review/" + y]) S.review[y] = s.data() || {}; soft(s); }); } else { subs.review?.(); delete subs.review; }
   if (S.tab === "wish") watchMap("wish", "wishlist", S.wishMap); else { subs.wish?.(); delete subs.wish; }
   if (S.tab === "books") { watchMap("books", "books", S.bookMap); watchMap("bwish", "bookwish", S.bwishMap); } else { subs.books?.(); delete subs.books; subs.bwish?.(); delete subs.bwish; }
@@ -139,7 +141,7 @@ function loginHTML(err) {
 }
 function headerHTML() {
   const t = (k, n) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${n}</button>`;
-  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "Yearbook")}${t("wish", "Wishlist")}${t("books", "Books")}</nav>${localStorage.getItem("imported1") ? "" : `<button class="ghost" data-act="imp">기존 기록 가져오기</button>`}<button class="ghost" data-act="logout">로그아웃</button></header>`;
+  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "Money")}${t("review", "Yearbook")}${t("wish", "Wishlist")}${t("books", "Books")}</nav>${localStorage.getItem("imported1") ? "" : `<button class="ghost" data-act="imp">기존 기록 가져오기</button>`}<button class="ghost" data-act="logout">로그아웃</button></header>`;
 }
 const getTodos = (scope, key) => (scope === "day" ? S.days[key]?.todos : scope === "wdone" ? S.weeks[key]?.dones : S.weeks[key]?.todos) || [];
 function setTodos(scope, key, arr) {
@@ -228,6 +230,29 @@ function habitHTML() {
   }).join("");
   return `<div class="nav"><button data-act="hprev" aria-label="이전 달">‹</button><span class="ttl">${m.getFullYear()}.${m.getMonth() + 1}</span><button data-act="hnext" aria-label="다음 달">›</button><span class="sp"></span><button data-act="habits">습관 관리</button></div>${S.habits.length ? `<div class="hgrid"><table><thead><tr><th class="nm">습관</th>${head}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">아직 습관이 없어요. 위의 습관 관리에서 추가해 보세요.</p>`}`;
 }
+const fxAmt = (f, ym) => { const v = (S.flog[ym] || {}).amt?.[f.id]; return v === undefined || v === "" ? Number(f.amount) || 0 : Number(v) || 0; };
+function fixedHTML(ym) {
+  const L = S.fixed, lg = S.flog[ym] || {}, paid = lg.paid || {};
+  if (!L.length) return `<div class="box fixed"><div class="bt">고정비</div><p class="muted">오른쪽 위 고정비 설정에서 매달 나가는 항목을 등록하면 매달 자동으로 떠요.</p></div>`;
+  const done = L.filter((f) => paid[f.id]).length, tot = L.reduce((s, f) => s + fxAmt(f, ym), 0), pd = L.filter((f) => paid[f.id]).reduce((s, f) => s + fxAmt(f, ym), 0);
+  return `<div class="box fixed"><div class="bt">고정비 <span class="lg">${done}/${L.length} 완료 · ${won(pd)} / ${won(tot)}</span></div>${L.map((f) => `<div class="fx${paid[f.id] ? " on" : ""}"><button class="cb" data-fxck="${f.id}" aria-pressed="${!!paid[f.id]}" aria-label="${esc(f.name)} 납부 표시">${paid[f.id] ? "✓" : ""}</button><span class="fxn">${esc(f.name)}</span><input class="fxa" data-fxa="${f.id}" inputmode="numeric" value="${fxAmt(f, ym)}" aria-label="${esc(f.name)} 이번 달 금액"><span>원</span></div>`).join("")}</div>`;
+}
+function fixedSheet() {
+  openSheet("", (sheet, close) => {
+    const setL = (list) => { S.fixed = list; setDoc(ref("meta", "fixed"), { list }).catch(console.error); };
+    const draw = () => {
+      sheet.innerHTML = `<h2>고정비 설정</h2><p class="muted">여기 등록한 항목은 매달 자동으로 나타나요. 금액을 바꾸면 이후 달에 적용돼요(이번 달만 바꾸려면 목록에서 금액을 직접 고치세요).</p>${S.fixed.map((f) => `<div class="lrow"><input data-fn="${f.id}" value="${esc(f.name)}" aria-label="이름"><input class="fxa" data-fa="${f.id}" inputmode="numeric" value="${esc(f.amount)}" aria-label="금액"><button data-del="${f.id}" aria-label="삭제">×</button></div>`).join("") || `<p class="muted">아직 없어요.</p>`}<div class="addrow"><input data-nn placeholder="이름 (예: 월세, 통신비)" autocomplete="off"><input class="fxa" data-na placeholder="금액" inputmode="numeric" autocomplete="off"><button data-add>추가</button></div><div class="acts"><button class="pri" data-close>완료</button></div>`;
+      sheet.querySelector("[data-close]").onclick = () => { close(); render(); };
+      sheet.querySelectorAll("[data-fn]").forEach((i) => (i.onchange = () => setL(S.fixed.map((f) => (f.id === i.dataset.fn ? { ...f, name: i.value.trim() || f.name } : f)))));
+      sheet.querySelectorAll("[data-fa]").forEach((i) => (i.onchange = () => setL(S.fixed.map((f) => (f.id === i.dataset.fa ? { ...f, amount: Number(String(i.value).replace(/[^0-9.]/g, "")) || 0 } : f)))));
+      sheet.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { const f = S.fixed.find((x) => x.id === b.dataset.del); if (!confirm(`"${f?.name}" 고정비를 삭제할까요?\n모든 달에서 사라져요.`)) return; setL(S.fixed.filter((x) => x.id !== b.dataset.del)); draw(); }));
+      const add = () => { const n = sheet.querySelector("[data-nn]").value.trim(); if (!n) return; setL([...S.fixed, { id: uid(), name: n, amount: Number(String(sheet.querySelector("[data-na]").value).replace(/[^0-9.]/g, "")) || 0 }]); draw(); sheet.querySelector("[data-nn]").focus(); };
+      sheet.querySelector("[data-add]").onclick = add;
+      sheet.querySelector("[data-na]").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } };
+    };
+    draw();
+  });
+}
 function moneyHTML() {
   const ym = `${S.month.getFullYear()}-${pad(S.month.getMonth() + 1)}`;
   const L = S.money.filter((x) => x.date?.startsWith(ym));
@@ -247,8 +272,8 @@ function moneyHTML() {
     return `<div class="mcg"><button class="nbar" data-mcat aria-expanded="false"><span class="nbl">${esc(c)}</span><span class="nbt"><i style="width:${(v / mx) * 100}%"></i></span><span class="nbn">${won(v)}</span></button><div class="mclist" hidden><div class="mcn">${its.length}건</div>${its.map((x) => { const d = parse(x.date); return `<button class="mit" data-mid="${x.id}"><span class="mt">${d.getMonth() + 1}.${d.getDate()} ${esc(x.title || "(내용 없음)")}</span><span class="mc">${esc(x.pay || "")}</span><span class="ma">−${won(x.amount)}</span></button>`; }).join("")}</div></div>`;
   }).join("") || `<span class="muted">지출이 없어요.</span>`;
   const pays = Object.entries(pm).sort((a, b) => b[1] - a[1]).map(([p, v]) => `<div class="nbar" style="cursor:default"><span class="nbl">${esc(p)}</span><span class="nbt"><i style="width:${(v / Math.max(1, ...Object.values(pm))) * 100}%"></i></span><span class="nbn">${won(v)}</span></div>`).join("");
-  return `<div class="nav"><button data-act="mprev" aria-label="이전 달">‹</button><span class="ttl">${S.month.getFullYear()}.${S.month.getMonth() + 1}</span><button data-act="mnext" aria-label="다음 달">›</button><span class="sp"></span><button data-act="mcats">카테고리</button><button class="on" data-act="addmoney">+ 내역</button></div>
-<div class="mwrap${isWide() ? " wide" : ""}"><div><div class="sum3"><div><small>수입</small><b class="pos">${won(inc)}</b></div><div><small>지출</small><b>${won(exp)}</b></div><div><small>합계</small><b>${won(inc - exp)}</b></div></div>${list || `<p class="muted">이번 달 내역이 없어요. 오른쪽 위 + 내역으로 추가해 보세요.</p>`}</div>
+  return `<div class="nav"><button data-act="mprev" aria-label="이전 달">‹</button><span class="ttl">${S.month.getFullYear()}.${S.month.getMonth() + 1}</span><button data-act="mnext" aria-label="다음 달">›</button><span class="sp"></span><button data-act="fixedsheet">고정비 설정</button><button data-act="mcats">카테고리</button><button class="on" data-act="addmoney">+ 내역</button></div>
+<div class="mwrap${isWide() ? " wide" : ""}"><div><div class="sum3"><div><small>수입</small><b class="pos">${won(inc)}</b></div><div><small>지출</small><b>${won(exp)}</b></div><div><small>합계</small><b>${won(inc - exp)}</b></div></div>${fixedHTML(ym)}${list || `<p class="muted">이번 달 내역이 없어요. 오른쪽 위 + 내역으로 추가해 보세요.</p>`}</div>
 <aside class="mright"><h3>월별 정리</h3>${bars}${pays ? `<h3 style="margin-top:14px">결제수단</h3>${pays}` : ""}</aside></div>`;
 }
 function reviewHTML() {
@@ -281,11 +306,9 @@ function booksHTML() {
   const g = (id, k, v) => `<input data-bwi="${id}|${k}" value="${esc(v ?? "")}" aria-label="${k}" autocomplete="off">`;
   const wrows = W.map((w) => `<tr class="${w.done ? "done" : ""}"><td class="c"><button class="wck${w.done ? " on" : ""}" data-bw="${w.id}" aria-pressed="${!!w.done}" aria-label="${w.done ? "안 읽음으로" : "읽음으로"} 표시">${w.done ? "✓" : ""}</button></td><td>${g(w.id, "title", w.title)}</td><td>${g(w.id, "author", w.author)}</td><td>${g(w.id, "publisher", w.publisher)}</td><td>${g(w.id, "memo", w.memo)}</td><td><button class="x" data-rm="bookwish|${w.id}" aria-label="삭제">×</button></td></tr>`).join("");
   return `<div class="nav"><button data-act="byprev" aria-label="이전 해">‹</button><span class="ttl">${y} · ${list.length}권</span><button data-act="bynext" aria-label="다음 해">›</button></div>
-<div class="tblwrap"><table class="tbl"><thead><tr><th class="w-no">No.</th><th class="w-n">Title</th><th class="w-a">Author</th><th class="w-d">Start</th><th class="w-d">End</th><th class="w-r">Rate</th><th class="w-c">Comment</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="muted" style="padding:14px;text-align:center">${y}년에 읽은 책이 아직 없어요.</td></tr>`}</tbody></table></div>
-<div class="addln"><input data-in="bkadd" placeholder="책 제목을 쓰고 Enter" enterkeyhint="done" aria-label="책 추가" autocomplete="off"><button data-act="bkadd">추가</button></div>
+<div class="tblwrap"><table class="tbl"><thead><tr><th class="w-no">No.</th><th class="w-n">Title</th><th class="w-a">Author</th><th class="w-d">Start</th><th class="w-d">End</th><th class="w-r">Rate</th><th class="w-c">Comment</th><th></th></tr></thead><tbody>${rows}<tr class="newrow"><td class="c no">${Math.max(0, ...list.map((b) => Number(b.no) || 0)) + 1}</td><td><input data-in="bkadd" placeholder="+ 새 책 제목" enterkeyhint="done" aria-label="새 책 제목" autocomplete="off"></td><td colspan="6"></td></tr></tbody></table></div>
 <div class="sectionh">읽고 싶은 책 · ${W.filter((w) => !w.done).length}권</div>
-<div class="tblwrap"><table class="tbl"><thead><tr><th></th><th class="w-n">Title</th><th class="w-a">Author</th><th class="w-a">Publisher</th><th class="w-c">Memo</th><th></th></tr></thead><tbody>${wrows || `<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">읽고 싶은 책을 아래에 적어 보세요.</td></tr>`}</tbody></table></div>
-<div class="addln"><input data-in="bwadd" placeholder="읽고 싶은 책 제목을 쓰고 Enter" enterkeyhint="done" aria-label="읽고 싶은 책 추가" autocomplete="off"><button data-act="bwadd">추가</button></div>`;
+<div class="tblwrap"><table class="tbl"><thead><tr><th></th><th class="w-n">Title</th><th class="w-a">Author</th><th class="w-a">Publisher</th><th class="w-c">Memo</th><th></th></tr></thead><tbody>${wrows}<tr class="newrow"><td></td><td><input data-in="bwadd" placeholder="+ 새 책 제목" enterkeyhint="done" aria-label="읽고 싶은 책 추가" autocomplete="off"></td><td colspan="4"></td></tr></tbody></table></div>`;
 }
 function render() {
   const app = $("#app");
@@ -469,6 +492,7 @@ app.addEventListener("click", (e) => {
     if (f === "nl" && patch.nl) patch.nh = false; if (f === "nh" && patch.nh) patch.nl = false;
     save(["wishlist", id], S.wishMap, id, patch); render(); return;
   }
+  if (d.fxck) { const ym = `${S.month.getFullYear()}-${pad(S.month.getMonth() + 1)}`, cur = !!(S.flog[ym] || {}).paid?.[d.fxck]; save(["fixedlog", ym], S.flog, ym, { paid: { [d.fxck]: !cur } }); render(); return; }
   if (d.bstar) { const [id, n] = d.bstar.split("|"), cur = S.bookMap[id]?.rate || 0; save(["books", id], S.bookMap, id, { rate: cur === +n ? 0 : +n }); render(); return; }
   if (d.bw) { save(["bookwish", d.bw], S.bwishMap, d.bw, { done: !S.bwishMap[d.bw]?.done }); render(); return; }
   if (d.rm) { const [col, id] = d.rm.split("|"); if (confirm("이 항목을 삭제할까요?")) removeDoc(col, id); return; }
@@ -495,6 +519,7 @@ app.addEventListener("click", (e) => {
     case "byprev": case "bynext": S.bookYear += d.act === "bynext" ? 1 : -1; render(); break;
     case "addmoney": moneySheet(); break;
     case "mcats": catSheet(); break;
+    case "fixedsheet": fixedSheet(); break;
     case "imp": importLegacy(); break;
     case "logout": if (confirm("로그아웃할까요?")) { flushAll(); signOut(auth); } break;
   }
@@ -562,6 +587,7 @@ app.addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.in === "jump" && t.value) { S.date = parse(t.value); rewatch(); render(); }
   else if (t.dataset.in === "tadd") addTodo(t); // 폰 키보드의 완료/엔터, 칸을 벗어날 때도 추가
+  else if (t.dataset.fxa) { const ym = `${S.month.getFullYear()}-${pad(S.month.getMonth() + 1)}`; save(["fixedlog", ym], S.flog, ym, { amt: { [t.dataset.fxa]: Number(String(t.value).replace(/[^0-9.]/g, "")) || 0 } }); render(); }
   else if (t.dataset.in === "bkadd") addBook(t);
   else if (t.dataset.in === "bwadd") addBookWish(t);
   else if ((t.dataset.wi || t.dataset.bi) && t.type === "date") render(); // 날짜를 바꾸면 순서·해당 연도 목록을 다시 정리

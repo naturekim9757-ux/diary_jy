@@ -265,3 +265,13 @@ details.weekbox summary{cursor:pointer;font-size:12px;color:var(--soft)}
 
 .td.plain .tin{text-decoration:none;opacity:1}
 .td.plain .tin::before{content:"· "}
+
+.newrow td{opacity:.75}
+.newrow input{border-bottom:1px dashed var(--bd)}
+
+.box.fixed{margin-bottom:12px}
+.fx{display:flex;align-items:center;gap:8px;padding:3px 0}
+.fx.on .fxn{opacity:.5;text-decoration:line-through}
+.fxn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fxa{width:92px;text-align:right;padding:4px 6px;border:1px solid var(--line,#ddd);border-radius:6px;background:transparent;color:inherit;font:inherit}
+.lrow input[data-fn]{flex:1;min-width:0}
