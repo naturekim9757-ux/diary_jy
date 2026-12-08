@@ -147,7 +147,14 @@ function habitsInner(D) {
 function cellsHTML(D) {
   const C = D.cells || {};
   let h = "";
-  for (let i = 0; i < 36; i++) { const c = C[i] || {}; h += `<div class="cell" data-i="${i}"${c.c ? ` style="background:${c.c}"` : ""}><input class="ci" data-ci="${i}" value="${esc(c.t || "")}" aria-label="${6 + (i >> 1)}시 ${i % 2 ? "30분" : "정각"} 메모" autocomplete="off"></div>`; }
+  for (let i = 0; i < 36; i++) { const c = C[i] || {}; h += `<div class="cell" data-i="${i}"${c.c ? ` style="background:${c.c}"` : ""}></div>`; }
+  return h;
+}
+// 글자는 한 시간(왼쪽+오른쪽 두 칸)에 하나씩, 왼쪽 칸(짝수 번호)에 저장
+function txtsHTML(D) {
+  const C = D.cells || {};
+  let h = "";
+  for (let r = 0; r < 18; r++) h += `<input class="ci" data-ci="${r * 2}" value="${esc(C[r * 2]?.t || C[r * 2 + 1]?.t || "")}" aria-label="${6 + r}시 메모" autocomplete="off">`;
   return h;
 }
 function dayCard(date, full) {
@@ -158,7 +165,7 @@ function dayCard(date, full) {
 <div class="box sleep"><div class="bt">수면</div><div class="row"><label>취침<input type="time" data-sf="sleep.bed" value="${esc(sl.bed || "")}"></label><label>기상<input type="time" data-sf="sleep.wake" value="${esc(sl.wake || "")}"></label></div><div class="qs">${["r", "y", "g"].map((k) => `<button class="qb ${k}${sl.q === k ? " on" : ""}" data-q="${k}" aria-label="수면의 질 ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</div></div>
 <div class="box"><div class="bt">해빗<button class="mini" data-act="habits">관리</button></div>${habitsInner(D)}</div>
 <div class="box"><div class="bt">to do<span class="lg">□ 미완 · ✓ 완료 · → 미룸</span></div>${todoInner("day", date)}</div>
-<div class="tt${S.tool === "text" ? " typing" : ""}" data-tt="${date}"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><div class="cells">${cellsHTML(D)}</div></div>
+<div class="tt${S.tool === "text" ? " typing" : ""}" data-tt="${date}"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><div class="cells">${cellsHTML(D)}</div><div class="txts">${txtsHTML(D)}</div></div>
 <div class="box retro"><div class="bt">하루 회고</div><textarea data-sf="retro" placeholder="오늘 하루는 어땠나요?">${esc(D.retro || "")}</textarea></div>
 </section>`;
 }
@@ -291,7 +298,7 @@ function mountGrid() {
     const end = (e) => {
       if (!st) return;
       const s0 = st; st = null; S.drawing = false;
-      if (s0.scroll && !s0.moved && e.type === "pointerup") cells.querySelector(`.ci[data-ci="${s0.i}"]`)?.focus(); // 손가락으로 톡 → 타이핑
+      if (s0.scroll && !s0.moved && e.type === "pointerup") tt.querySelector(`.ci[data-ci="${s0.i - (s0.i % 2)}"]`)?.focus(); // 손가락으로 톡 → 타이핑
       if (S.need) { S.need = false; softRender(); }
     };
     cells.addEventListener("pointerup", end); cells.addEventListener("pointercancel", end);
