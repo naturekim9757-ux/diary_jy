@@ -255,13 +255,16 @@ function fixedSheet() {
 }
 function moneyHTML() {
   const ym = `${S.month.getFullYear()}-${pad(S.month.getMonth() + 1)}`;
-  const L = S.money.filter((x) => x.date?.startsWith(ym));
+  const base = S.money.filter((x) => x.date?.startsWith(ym));
+  const fpaid = (S.flog[ym] || {}).paid || {};
+  const FX = S.fixed.filter((f) => fpaid[f.id]).map((f) => ({ id: "fx-" + f.id, type: "지출", cat: "고정비", title: f.name + " (고정비)", amount: fxAmt(f, ym), pay: "", date: ym + "-01", ts: 0 }));
+  const L = [...base, ...FX];
   const sum = (a) => a.reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const inc = sum(L.filter((x) => x.type === "수입")), exp = sum(L.filter((x) => x.type === "지출"));
   const cm = {}, pm = {};
   L.filter((x) => x.type === "지출").forEach((x) => { const c = x.cat || "미분류"; cm[c] = (cm[c] || 0) + x.amount; if (x.pay) pm[x.pay] = (pm[x.pay] || 0) + x.amount; });
   const cats = Object.entries(cm).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...cats.map((c) => c[1]));
-  const sorted = [...L].sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
+  const sorted = [...base].sort((a, b) => b.date.localeCompare(a.date) || (b.ts || 0) - (a.ts || 0));
   let last = "", list = "";
   for (const x of sorted) {
     if (x.date !== last) { last = x.date; const d = parse(x.date); list += `<div class="mday">${d.getMonth() + 1}.${d.getDate()} ${DOW[(d.getDay() + 6) % 7]}</div>`; }
