@@ -41,7 +41,7 @@ const deepMerge = (a, b) => {
 const S = {
   ready: false, user: null, tab: "plan", view: isWide() ? "week" : "day",
   date: new Date(), month: firstOfMonth(new Date()),
-  days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS,
+  days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(),
   inkMode: "pen", tool: "pen", lastInk: null, drawing: false, need: false,
 };
 const ref = (...p) => doc(db, "users", S.user.uid, ...p);
@@ -117,6 +117,7 @@ function rewatch() {
     const q = query(collection(db, "users", S.user.uid, "money"), where("date", ">=", ym + "-01"), where("date", "<=", ym + "-31"));
     watch("money", q, (snap) => { S.money = snap.docs.map((d) => ({ id: d.id, ...d.data() })); soft(snap); });
   } else { subs.money?.(); delete subs.money; }
+  if (S.tab === "review") { const y = String(S.year); watch("review", ref("review", y), (s) => { if (!pend["review/" + y]) S.review[y] = s.data() || {}; soft(s); }); } else { subs.review?.(); delete subs.review; }
 }
 
 /* ---------- 화면 조각 ---------- */
@@ -126,7 +127,7 @@ function loginHTML(err) {
 }
 function headerHTML() {
   const t = (k, n) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${n}</button>`;
-  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}</nav><button class="ghost" data-act="logout">로그아웃</button></header>`;
+  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "리뷰")}</nav><button class="ghost" data-act="logout">로그아웃</button></header>`;
 }
 const getTodos = (scope, key) => (scope === "day" ? S.days[key]?.todos : S.weeks[key]?.todos) || [];
 function setTodos(scope, key, arr) {
@@ -221,11 +222,19 @@ function moneyHTML() {
 <div class="mwrap${isWide() ? " wide" : ""}"><div><div class="sum3"><div><small>수입</small><b class="pos">${won(inc)}</b></div><div><small>지출</small><b>${won(exp)}</b></div><div><small>합계</small><b>${won(inc - exp)}</b></div></div>${list || `<p class="muted">이번 달 내역이 없어요. 오른쪽 위 + 내역으로 추가해 보세요.</p>`}</div>
 <aside class="mright"><h3>월별 정리</h3>${bars}${pays ? `<h3 style="margin-top:14px">결제수단</h3>${pays}` : ""}</aside></div>`;
 }
+function reviewHTML() {
+  const y = S.year, D = S.review[String(y)] || {}, now = new Date();
+  const cards = [...Array(12)].map((_, i) => {
+    const n = i + 1, cur = now.getFullYear() === y && now.getMonth() === i;
+    return `<section class="box rv"><div class="bt${cur ? " cur" : ""}">${n}월</div><textarea data-rv="${n}" placeholder="좋아한 노래·콘텐츠, 이달의 이벤트…" aria-label="${n}월 기록">${esc(D["m" + n] || "")}</textarea></section>`;
+  }).join("");
+  return `<div class="nav"><button data-act="yprev" aria-label="이전 해">‹</button><span class="ttl">${y}</span><button data-act="ynext" aria-label="다음 해">›</button></div><div class="rvgrid">${cards}</div>`;
+}
 function render() {
   const app = $("#app");
   if (!S.user) { app.innerHTML = loginHTML(); return; }
   const sx = scrollX, sy = scrollY;
-  app.innerHTML = headerHTML() + `<main id="main">${S.tab === "plan" ? planHTML() : S.tab === "habit" ? habitHTML() : moneyHTML()}</main>`;
+  app.innerHTML = headerHTML() + `<main id="main">${S.tab === "plan" ? planHTML() : S.tab === "habit" ? habitHTML() : S.tab === "review" ? reviewHTML() : moneyHTML()}</main>`;
   if (S.tab === "plan") mountInk();
   scrollTo(sx, sy);
 }
@@ -392,6 +401,7 @@ app.addEventListener("click", (e) => {
     case "habits": habitSheet(); break;
     case "hprev": case "hnext": S.month = shiftMonth(S.month, d.act === "hnext" ? 1 : -1); rewatch(); render(); break;
     case "mprev": case "mnext": S.month = shiftMonth(S.month, d.act === "mnext" ? 1 : -1); S.money = []; rewatch(); render(); break;
+    case "yprev": case "ynext": S.year += d.act === "ynext" ? 1 : -1; rewatch(); render(); break;
     case "addmoney": moneySheet(); break;
     case "mcats": catSheet(); break;
     case "undo": { const k = S.lastInk || ymd(S.date), a = S.ink[k]; if (a?.length) { a.pop(); saveInk(k); document.querySelectorAll(`canvas[data-ink="${k}"]`).forEach(redraw); } break; }
@@ -404,6 +414,9 @@ app.addEventListener("input", (e) => {
   if (t.dataset.sf && day) {
     const [a, c] = t.dataset.sf.split(".");
     save(["days", day.dataset.date], S.days, day.dataset.date, c ? { [a]: { [c]: t.value } } : { [a]: t.value });
+  } else if (t.dataset.rv) {
+    const y = String(S.year);
+    save(["review", y], S.review, y, { ["m" + t.dataset.rv]: t.value });
   } else if (t.dataset.in === "ttext") {
     const box = t.closest(".todos"), id = t.closest(".td").dataset.id;
     setTodos(box.dataset.scope, box.dataset.key, getTodos(box.dataset.scope, box.dataset.key).map((x) => (x.id === id ? { ...x, t: t.value } : x)));

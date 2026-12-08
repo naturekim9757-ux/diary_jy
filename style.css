@@ -167,3 +167,9 @@ details.weekbox summary{cursor:pointer;font-size:12px;color:var(--soft)}
   .mwrap.wide{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* 리뷰 */
+.rvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.rv .bt.cur{color:var(--blue);font-weight:600}
+.rv textarea{width:100%;min-height:150px;border:0;background:none;resize:vertical;font-size:13px;line-height:1.5}
+.rv textarea:focus{outline:0}
