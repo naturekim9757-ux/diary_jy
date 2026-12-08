@@ -42,7 +42,7 @@ const deepMerge = (a, b) => {
 const S = {
   ready: false, user: null, tab: "plan", view: isWide() ? "week" : "day",
   date: new Date(), month: firstOfMonth(new Date()),
-  days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(),
+  days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(), wishMap: {}, bookMap: {}, bwishMap: {}, bookYear: new Date().getFullYear(),
   inkMode: "pen", tool: "paint", paint: "#e2e2df", lastInk: null, drawing: false, need: false,
 };
 const ref = (...p) => doc(db, "users", S.user.uid, ...p);
@@ -98,6 +98,16 @@ function watchDocs(key, col, a, b, store, isInk) {
     soft(snap);
   });
 }
+function watchMap(key, col, store) {
+  watch(key, collection(db, "users", S.user.uid, col), (snap) => {
+    snap.docChanges().forEach((ch) => {
+      const id = ch.doc.id;
+      if (pend[col + "/" + id]) return;
+      if (ch.type === "removed") delete store[id]; else store[id] = ch.doc.data();
+    });
+    soft(snap);
+  });
+}
 function startWatch() {
   const u = S.user.uid;
   watch("habits", doc(db, "users", u, "meta", "habits"), (s) => { S.habits = s.data()?.list || []; soft(s); });
@@ -118,6 +128,8 @@ function rewatch() {
     watch("money", q, (snap) => { S.money = snap.docs.map((d) => ({ id: d.id, ...d.data() })); soft(snap); });
   } else { subs.money?.(); delete subs.money; }
   if (S.tab === "review") { const y = String(S.year); watch("review", ref("review", y), (s) => { if (!pend["review/" + y]) S.review[y] = s.data() || {}; soft(s); }); } else { subs.review?.(); delete subs.review; }
+  if (S.tab === "wish") watchMap("wish", "wishlist", S.wishMap); else { subs.wish?.(); delete subs.wish; }
+  if (S.tab === "books") { watchMap("books", "books", S.bookMap); watchMap("bwish", "bookwish", S.bwishMap); } else { subs.books?.(); delete subs.books; subs.bwish?.(); delete subs.bwish; }
 }
 
 /* ---------- 화면 조각 ---------- */
@@ -127,7 +139,7 @@ function loginHTML(err) {
 }
 function headerHTML() {
   const t = (k, n) => `<button data-tab="${k}" class="${S.tab === k ? "on" : ""}">${n}</button>`;
-  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "리뷰")}</nav><button class="ghost" data-act="logout">로그아웃</button></header>`;
+  return `<header class="top"><div class="brand"><span class="dot ${navigator.onLine ? "" : "off"}" title="${navigator.onLine ? "연결됨" : "오프라인 — 연결되면 자동으로 맞춰져요"}"></span>Diary Book</div><nav class="tabs">${t("plan", "플래너")}${t("habit", "해빗")}${t("money", "가계부")}${t("review", "Yearbook")}${t("wish", "Wishlist")}${t("books", "Books")}</nav><button class="ghost" data-act="logout">로그아웃</button></header>`;
 }
 const getTodos = (scope, key) => (scope === "day" ? S.days[key]?.todos : S.weeks[key]?.todos) || [];
 function setTodos(scope, key, arr) {
@@ -242,15 +254,43 @@ function reviewHTML() {
   const y = S.year, D = S.review[String(y)] || {}, now = new Date();
   const cards = [...Array(12)].map((_, i) => {
     const n = i + 1, cur = now.getFullYear() === y && now.getMonth() === i;
-    return `<section class="box rv"><div class="bt${cur ? " cur" : ""}">${n}월</div><textarea data-rv="${n}" placeholder="좋아한 노래·콘텐츠, 이달의 이벤트…" aria-label="${n}월 기록">${esc(D["m" + n] || "")}</textarea></section>`;
+    return `<section class="box rv"><div class="bt${cur ? " cur" : ""}">${n}월</div><div class="rvh">Goals✨</div><textarea data-rv="g${n}" placeholder="이달의 목표" aria-label="${n}월 Goals">${esc(D["g" + n] || "")}</textarea><div class="rvh">Review💫</div><textarea data-rv="m${n}" placeholder="좋아한 노래·콘텐츠, 이달의 이벤트…" aria-label="${n}월 Review">${esc(D["m" + n] || "")}</textarea></section>`;
   }).join("");
   return `<div class="nav"><button data-act="yprev" aria-label="이전 해">‹</button><span class="ttl">${y}</span><button data-act="ynext" aria-label="다음 해">›</button></div><div class="rvgrid">${cards}</div>`;
+}
+const num = (v) => Number(String(v ?? "").replace(/[^0-9.]/g, "")) || 0;
+const hrefOf = (u) => (/^https?:\/\//i.test(u) ? u : "https://" + u);
+function wishHTML() {
+  const rows = Object.entries(S.wishMap).map(([id, w]) => ({ id, ...w })).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.ts || 0) - (a.ts || 0));
+  const f = (id, k, v, extra = "") => `<input data-wi="${id}|${k}" value="${esc(v ?? "")}" aria-label="${k}" autocomplete="off" ${extra}>`;
+  const ck = (id, k, on, label) => `<button class="wck${on ? " on" : ""}" data-wf="${id}|${k}" aria-pressed="${!!on}" aria-label="${label}">${on ? "✓" : ""}</button>`;
+  const body = rows.map((w) => `<tr class="${w.bought ? "done" : ""}"><td>${f(w.id, "date", w.date, 'type="date"')}</td><td>${f(w.id, "name", w.name, 'enterkeyhint="done"')}</td><td>${f(w.id, "price", w.price, 'inputmode="numeric"')}</td><td><div class="uc">${f(w.id, "url", w.url, 'inputmode="url"')}${w.url ? `<a class="lnk" href="${esc(hrefOf(w.url))}" target="_blank" rel="noopener noreferrer" aria-label="링크 열기">↗</a>` : ""}</div></td><td class="c">${ck(w.id, "wl", w.wl, "Want Low")}</td><td class="c">${ck(w.id, "wh", w.wh, "Want High")}</td><td class="c">${ck(w.id, "nl", w.nl, "Need Low")}</td><td class="c">${ck(w.id, "nh", w.nh, "Need High")}</td><td class="c">${ck(w.id, "bought", w.bought, "구매함")}</td><td><button class="x" data-rm="wishlist|${w.id}" aria-label="삭제">×</button></td></tr>`).join("");
+  const left = rows.filter((w) => !w.bought);
+  return `<div class="nav"><span class="ttl">Wishlist</span><span class="sp"></span><button class="on" data-act="wadd">+ 항목 추가</button></div><div class="tblwrap"><table class="tbl"><thead><tr><th rowspan="2" class="w-d">날짜</th><th rowspan="2" class="w-n">이름</th><th rowspan="2" class="w-p">가격</th><th rowspan="2" class="w-u">URL</th><th colspan="2">Want</th><th colspan="2">Need</th><th rowspan="2">구매</th><th rowspan="2"></th></tr><tr><th>Low</th><th>High</th><th>Low</th><th>High</th></tr></thead><tbody>${body || `<tr><td colspan="10" class="muted" style="padding:14px;text-align:center">아직 없어요. 오른쪽 위 + 항목 추가로 시작해 보세요.</td></tr>`}</tbody></table></div><div class="wtotal">아직 안 산 것 ${left.length}개 · 합계 ${won(left.reduce((t, w) => t + num(w.price), 0))}</div>`;
+}
+function bookList(y) {
+  const td = ymd(new Date());
+  return Object.entries(S.bookMap).map(([id, b]) => ({ id, ...b })).filter((b) => +(b.start || td).slice(0, 4) === y).sort((a, b) => (Number(a.no) || 9999) - (Number(b.no) || 9999) || (a.start || "").localeCompare(b.start || ""));
+}
+function booksHTML() {
+  const y = S.bookYear, list = bookList(y);
+  const f = (id, k, v, extra = "") => `<input data-bi="${id}|${k}" value="${esc(v ?? "")}" aria-label="${k}" autocomplete="off" ${extra}>`;
+  const rows = list.map((b, i) => `<tr><td class="c no">${esc(b.no || i + 1)}</td><td>${f(b.id, "title", b.title, 'enterkeyhint="done"')}</td><td>${f(b.id, "author", b.author)}</td><td>${f(b.id, "start", b.start, 'type="date"')}</td><td>${f(b.id, "end", b.end, 'type="date"')}</td><td class="c stars">${[1, 2, 3, 4, 5].map((n) => `<button class="${n <= (b.rate || 0) ? "on" : ""}" data-bstar="${b.id}|${n}" aria-label="별 ${n}개">★</button>`).join("")}</td><td>${f(b.id, "comment", b.comment)}</td><td><button class="x" data-rm="books|${b.id}" aria-label="삭제">×</button></td></tr>`).join("");
+  const W = Object.entries(S.bwishMap).map(([id, w]) => ({ id, ...w })).sort((a, b) => Number(!!a.done) - Number(!!b.done) || (a.ts || 0) - (b.ts || 0));
+  const g = (id, k, v) => `<input data-bwi="${id}|${k}" value="${esc(v ?? "")}" aria-label="${k}" autocomplete="off">`;
+  const wrows = W.map((w) => `<tr class="${w.done ? "done" : ""}"><td class="c"><button class="wck${w.done ? " on" : ""}" data-bw="${w.id}" aria-pressed="${!!w.done}" aria-label="${w.done ? "안 읽음으로" : "읽음으로"} 표시">${w.done ? "✓" : ""}</button></td><td>${g(w.id, "title", w.title)}</td><td>${g(w.id, "author", w.author)}</td><td>${g(w.id, "publisher", w.publisher)}</td><td>${g(w.id, "memo", w.memo)}</td><td><button class="x" data-rm="bookwish|${w.id}" aria-label="삭제">×</button></td></tr>`).join("");
+  return `<div class="nav"><button data-act="byprev" aria-label="이전 해">‹</button><span class="ttl">${y} · ${list.length}권</span><button data-act="bynext" aria-label="다음 해">›</button></div>
+<div class="tblwrap"><table class="tbl"><thead><tr><th class="w-no">No.</th><th class="w-n">Title</th><th class="w-a">Author</th><th class="w-d">Start</th><th class="w-d">End</th><th class="w-r">Rate</th><th class="w-c">Comment</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="8" class="muted" style="padding:14px;text-align:center">${y}년에 읽은 책이 아직 없어요.</td></tr>`}</tbody></table></div>
+<div class="addln"><input data-in="bkadd" placeholder="책 제목을 쓰고 Enter" enterkeyhint="done" aria-label="책 추가" autocomplete="off"><button data-act="bkadd">추가</button></div>
+<div class="sectionh">읽고 싶은 책 · ${W.filter((w) => !w.done).length}권</div>
+<div class="tblwrap"><table class="tbl"><thead><tr><th></th><th class="w-n">Title</th><th class="w-a">Author</th><th class="w-a">Publisher</th><th class="w-c">Memo</th><th></th></tr></thead><tbody>${wrows || `<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">읽고 싶은 책을 아래에 적어 보세요.</td></tr>`}</tbody></table></div>
+<div class="addln"><input data-in="bwadd" placeholder="읽고 싶은 책 제목을 쓰고 Enter" enterkeyhint="done" aria-label="읽고 싶은 책 추가" autocomplete="off"><button data-act="bwadd">추가</button></div>`;
 }
 function render() {
   const app = $("#app");
   if (!S.user) { app.innerHTML = loginHTML(); return; }
   const sx = scrollX, sy = scrollY;
-  app.innerHTML = headerHTML() + `<main id="main">${S.tab === "plan" ? planHTML() : S.tab === "habit" ? habitHTML() : S.tab === "review" ? reviewHTML() : moneyHTML()}</main>`;
+  app.innerHTML = headerHTML() + `<main id="main">${S.tab === "plan" ? planHTML() : S.tab === "habit" ? habitHTML() : S.tab === "review" ? reviewHTML() : S.tab === "wish" ? wishHTML() : S.tab === "books" ? booksHTML() : moneyHTML()}</main>`;
   if (S.tab === "plan") mountGrid();
   scrollTo(sx, sy);
 }
@@ -421,6 +461,15 @@ app.addEventListener("click", (e) => {
   if (d.tool) { S.tool = d.tool; render(); return; }
   if (d.mid !== undefined) { const x = S.money.find((y) => y.id === d.mid); if (x) moneySheet(x); return; }
   if (d.mcat !== undefined) { const p = b.nextElementSibling, o = p.hidden; p.hidden = !o; b.setAttribute("aria-expanded", String(o)); return; }
+  if (d.wf) {
+    const [id, f] = d.wf.split("|"), w = S.wishMap[id] || {}, patch = { [f]: !w[f] };
+    if (f === "wl" && patch.wl) patch.wh = false; if (f === "wh" && patch.wh) patch.wl = false;
+    if (f === "nl" && patch.nl) patch.nh = false; if (f === "nh" && patch.nh) patch.nl = false;
+    save(["wishlist", id], S.wishMap, id, patch); render(); return;
+  }
+  if (d.bstar) { const [id, n] = d.bstar.split("|"), cur = S.bookMap[id]?.rate || 0; save(["books", id], S.bookMap, id, { rate: cur === +n ? 0 : +n }); render(); return; }
+  if (d.bw) { save(["bookwish", d.bw], S.bwishMap, d.bw, { done: !S.bwishMap[d.bw]?.done }); render(); return; }
+  if (d.rm) { const [col, id] = d.rm.split("|"); if (confirm("이 항목을 삭제할까요?")) removeDoc(col, id); return; }
   const box = b.closest(".todos");
   switch (d.act) {
     case "openday": S.date = parse(date); S.view = "day"; rewatch(); render(); break;
@@ -438,6 +487,10 @@ app.addEventListener("click", (e) => {
     case "hprev": case "hnext": S.month = shiftMonth(S.month, d.act === "hnext" ? 1 : -1); rewatch(); render(); break;
     case "mprev": case "mnext": S.month = shiftMonth(S.month, d.act === "mnext" ? 1 : -1); S.money = []; rewatch(); render(); break;
     case "yprev": case "ynext": S.year += d.act === "ynext" ? 1 : -1; rewatch(); render(); break;
+    case "wadd": { const id = uid(); save(["wishlist", id], S.wishMap, id, { date: ymd(new Date()), name: "", price: "", url: "", wl: false, wh: false, nl: false, nh: false, bought: false, ts: Date.now() }); render(); document.querySelector(`[data-wi="${id}|name"]`)?.focus(); break; }
+    case "bkadd": addBook(b.previousElementSibling); break;
+    case "bwadd": addBookWish(b.previousElementSibling); break;
+    case "byprev": case "bynext": S.bookYear += d.act === "bynext" ? 1 : -1; render(); break;
     case "addmoney": moneySheet(); break;
     case "mcats": catSheet(); break;
     case "logout": if (confirm("로그아웃할까요?")) { flushAll(); signOut(auth); } break;
@@ -450,14 +503,39 @@ app.addEventListener("input", (e) => {
     save(["days", day.dataset.date], S.days, day.dataset.date, c ? { [a]: { [c]: t.value } } : { [a]: t.value });
   } else if (t.dataset.ci !== undefined && day) {
     save(["days", day.dataset.date], S.days, day.dataset.date, { cells: { [t.dataset.ci]: { t: t.value } } });
+  } else if (t.dataset.wi) {
+    const [id, f] = t.dataset.wi.split("|"); save(["wishlist", id], S.wishMap, id, { [f]: t.value });
+  } else if (t.dataset.bi) {
+    const [id, f] = t.dataset.bi.split("|"); save(["books", id], S.bookMap, id, { [f]: t.value });
+  } else if (t.dataset.bwi) {
+    const [id, f] = t.dataset.bwi.split("|"); save(["bookwish", id], S.bwishMap, id, { [f]: t.value });
   } else if (t.dataset.rv) {
     const y = String(S.year);
-    save(["review", y], S.review, y, { ["m" + t.dataset.rv]: t.value });
+    save(["review", y], S.review, y, { [t.dataset.rv]: t.value });
   } else if (t.dataset.in === "ttext") {
     const box = t.closest(".todos"), id = t.closest(".td").dataset.id;
     setTodos(box.dataset.scope, box.dataset.key, getTodos(box.dataset.scope, box.dataset.key).map((x) => (x.id === id ? { ...x, t: t.value } : x)));
   }
 });
+function removeDoc(col, id) {
+  const store = { wishlist: S.wishMap, books: S.bookMap, bookwish: S.bwishMap }[col];
+  const k = col + "/" + id; clearTimeout(tm[k]); delete pend[k]; if (store) delete store[id];
+  deleteDoc(ref(col, id)).catch(console.error); render();
+}
+let lastAdd = { k: "", at: 0 };
+const dupAdd = (k) => { const n = Date.now(); if (lastAdd.k === k && n - lastAdd.at < 800) return true; lastAdd = { k, at: n }; return false; };
+function addBook(inp) {
+  const title = inp?.value.trim(); if (!title || dupAdd("bk" + title)) return;
+  const y = S.bookYear, t = ymd(new Date()), no = Math.max(0, ...bookList(y).map((b) => Number(b.no) || 0)) + 1, id = uid();
+  save(["books", id], S.bookMap, id, { title, author: "", start: +t.slice(0, 4) === y ? t : `${y}-01-01`, end: "", rate: 0, comment: "", no, ts: Date.now() });
+  render(); document.querySelector('[data-in="bkadd"]')?.focus();
+}
+function addBookWish(inp) {
+  const title = inp?.value.trim(); if (!title || dupAdd("bw" + title)) return;
+  const id = uid();
+  save(["bookwish", id], S.bwishMap, id, { title, author: "", publisher: "", memo: "", done: false, ts: Date.now() });
+  render(); document.querySelector('[data-in="bwadd"]')?.focus();
+}
 let lastTodo = { k: "", t: "", at: 0 };
 function addTodo(inp) {
   const text = inp.value.trim(), box = inp.closest(".todos");
@@ -470,6 +548,7 @@ function addTodo(inp) {
 }
 app.addEventListener("keydown", (e) => {
   const t = e.target;
+  if ((t.dataset?.in === "bkadd" || t.dataset?.in === "bwadd") && (e.key === "Enter" || e.keyCode === 13) && !e.isComposing) { e.preventDefault(); (t.dataset.in === "bkadd" ? addBook : addBookWish)(t); return; }
   if (t.dataset?.in === "tadd" && (e.key === "Enter" || e.keyCode === 13) && !e.isComposing) {
     e.preventDefault(); addTodo(t);
     const box = t.closest(".todos");
@@ -480,6 +559,9 @@ app.addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset.in === "jump" && t.value) { S.date = parse(t.value); rewatch(); render(); }
   else if (t.dataset.in === "tadd") addTodo(t); // 폰 키보드의 완료/엔터, 칸을 벗어날 때도 추가
+  else if (t.dataset.in === "bkadd") addBook(t);
+  else if (t.dataset.in === "bwadd") addBookWish(t);
+  else if ((t.dataset.wi || t.dataset.bi) && t.type === "date") render(); // 날짜를 바꾸면 순서·해당 연도 목록을 다시 정리
 });
 
 async function doLogin() {

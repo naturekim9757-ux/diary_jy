@@ -222,3 +222,36 @@ details.weekbox summary{cursor:pointer;font-size:12px;color:var(--soft)}
 /* 글자는 한 시간 줄 전체(두 칸)에 */
 .txts{position:absolute;left:9%;right:0;top:0;bottom:0;display:grid;grid-template-rows:repeat(18,1fr);pointer-events:none;z-index:2}
 .txts .ci{position:relative;inset:auto;width:100%;height:100%;min-width:0}
+
+/* 탭이 많아져도 한 줄로, 좁으면 옆으로 밀어서 */
+.brand{flex:none}
+.tabs{min-width:0;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{white-space:nowrap}
+/* Yearbook */
+.rvh{font-size:12px;font-weight:600;margin:6px 0 2px}
+.rv textarea{min-height:90px}
+/* 표 (Wishlist · Books) */
+.tblwrap{overflow-x:auto;border:1px solid var(--bd);border-radius:8px}
+.tbl{border-collapse:collapse;width:100%;min-width:680px;font-size:12px}
+.tbl th{font-weight:500;color:var(--soft);padding:5px 4px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.tbl td{padding:0 3px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl input{width:100%;min-width:0;border:0;background:none;padding:7px 2px;font-size:12px}
+.tbl input:focus{outline:1px solid var(--blue);background:var(--wash)}
+.tbl td.c{text-align:center}
+.tbl td.no{color:var(--soft);font-size:11px;width:30px}
+.tbl .w-d{width:118px}.tbl .w-n{min-width:130px}.tbl .w-p{width:84px}.tbl .w-u{min-width:140px}.tbl .w-a{min-width:100px}.tbl .w-c{min-width:140px}.tbl .w-r{width:96px}.tbl .w-no{width:34px}
+.wck{width:20px;height:20px;border:1px solid var(--bd);border-radius:5px;font-size:12px;line-height:1;display:inline-grid;place-content:center;background:var(--bg)}
+.wck.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.tbl .x{color:var(--soft);padding:0 8px;font-size:15px}
+.tbl tr.done td input{color:var(--soft);text-decoration:line-through}
+.uc{display:flex;align-items:center}
+.tbl a.lnk{color:var(--blue);padding:0 4px;text-decoration:none}
+.stars button{font-size:14px;color:var(--line);padding:0 1px}
+.stars button.on{color:var(--ink)}
+.sectionh{margin:20px 0 6px;font-size:13px;font-weight:600}
+.wtotal{margin-top:8px;font-size:12px;color:var(--soft)}
+.addln{display:flex;gap:8px;margin-top:8px}
+.addln input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--bg);font-size:13px}
+.addln button{border:1px solid var(--bd);border-radius:999px;padding:0 14px;background:var(--bg)}
