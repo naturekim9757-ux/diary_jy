@@ -23,11 +23,12 @@ const won = (n) => Number(n || 0).toLocaleString("ko-KR") + "원";
 const isWide = () => matchMedia("(min-width:900px)").matches;
 const DOW = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const MONTHS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
-const QNAME = { g: "좋음", y: "보통", r: "나쁨" };
+const QNAME = { g: "좋음", y: "보통", r: "나쁨", k: "아픔" };
 const TNAME = ["미완", "완료", "미룸"];
 const TMARK = ["", "✓", "→"];
 const DEF_CATS = ["식비", "카페", "교통", "생활", "쇼핑", "구독", "문화", "의료", "친목", "기타", "용돈"];
 const PAYS = ["카드", "현금", "이체"];
+const PALS = { pen: ["#2b2a27", "#3f6fb0", "#c4524a", "#4f8f60"], fine: ["#2b2a27", "#3f6fb0", "#c4524a", "#4f8f60"], hl: ["#f1dc7e", "#f2bccf", "#bddba9", "#aecde6"] };
 const HLAB = [6, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // 06시~24시
 const deepMerge = (a, b) => {
   for (const k in b) {
@@ -42,7 +43,7 @@ const S = {
   ready: false, user: null, tab: "plan", view: isWide() ? "week" : "day",
   date: new Date(), month: firstOfMonth(new Date()),
   days: {}, ink: {}, weeks: {}, money: [], habits: [], cats: DEF_CATS, review: {}, year: new Date().getFullYear(),
-  inkMode: "pen", tool: "pen", lastInk: null, drawing: false, need: false,
+  inkMode: "pen", tool: "pen", col: { pen: "#2b2a27", fine: "#2b2a27", hl: "#f1dc7e" }, lastInk: null, drawing: false, need: false,
 };
 const ref = (...p) => doc(db, "users", S.user.uid, ...p);
 
@@ -140,7 +141,9 @@ function todoInner(scope, key) {
 }
 function habitsInner(D) {
   if (!S.habits.length) return `<button class="mini" data-act="habits">+ 습관 추가</button>`;
-  return S.habits.map((x) => `<button class="hb ${D.habits?.[x.id] ? "on" : ""}" data-habit="${x.id}"><i></i>${esc(x.name)}</button>`).join("");
+  return S.habits.map((x) => x.type === "color"
+    ? `<div class="hbc"><span class="nm2">${esc(x.name)}</span><span class="qs3">${["r", "y", "g", "k"].map((k) => `<button class="qb sm ${k}${D.habits?.[x.id] === k ? " on" : ""}" data-hq="${k}" data-habit="${x.id}" aria-label="${esc(x.name)} ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</span></div>`
+    : `<button class="hb ${D.habits?.[x.id] ? "on" : ""}" data-habit="${x.id}"><i></i>${esc(x.name)}</button>`).join("");
 }
 function dayCard(date, full) {
   const d = parse(date), D = S.days[date] || {}, sl = D.sleep || {};
@@ -150,7 +153,7 @@ function dayCard(date, full) {
 <div class="box sleep"><div class="bt">수면</div><div class="row"><label>취침<input type="time" data-sf="sleep.bed" value="${esc(sl.bed || "")}"></label><label>기상<input type="time" data-sf="sleep.wake" value="${esc(sl.wake || "")}"></label></div><div class="qs">${["r", "y", "g"].map((k) => `<button class="qb ${k}${sl.q === k ? " on" : ""}" data-q="${k}" aria-label="수면의 질 ${QNAME[k]}" title="${QNAME[k]}"></button>`).join("")}</div></div>
 <div class="box"><div class="bt">해빗<button class="mini" data-act="habits">관리</button></div>${habitsInner(D)}</div>
 <div class="box"><div class="bt">to do<span class="lg">□ 미완 · ✓ 완료 · → 미룸</span></div>${todoInner("day", date)}</div>
-<div class="tt"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><canvas data-ink="${date}"></canvas></div>
+<div class="tt${S.tool === "text" ? " typing" : ""}"><div class="hrs">${HLAB.map((n) => `<span>${n}</span>`).join("")}</div><canvas class="hl" data-hl="${date}"></canvas><canvas data-ink="${date}"></canvas>${(D.tt || []).map((x) => `<textarea class="tx" data-tx="${x.id}" rows="1" style="left:${((x.x / LW) * 100).toFixed(2)}%;top:${((x.y / LH) * 100).toFixed(2)}%;width:${(98 - (x.x / LW) * 100).toFixed(2)}%" aria-label="타임테이블 글자">${esc(x.t)}</textarea>`).join("")}</div>
 <div class="box retro"><div class="bt">하루 회고</div><textarea data-sf="retro" placeholder="오늘 하루는 어땠나요?">${esc(D.retro || "")}</textarea></div>
 </section>`;
 }
@@ -176,7 +179,7 @@ function planNav(wide) {
   const label = S.view === "week" ? `${f(wk)} – ${f(addDays(wk, 6))}` : `${S.date.getFullYear()}.${f(S.date)}`;
   const m = (k, n) => `<button data-mode="${k}" class="${S.inkMode === k ? "on" : ""}">${n}</button>`;
   const t = (k, n) => `<button data-tool="${k}" class="${S.tool === k ? "on" : ""}">${n}</button>`;
-  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">필기 ${m("pen", "S펜만")}${m("all", "손가락도")}<i></i>${t("pen", "펜")}${t("eraser", "지우개")}<i></i><button data-act="undo">되돌리기</button><button data-act="clearink">이 날 지우기</button></div></div>`;
+  return `<div class="nav"><button data-act="prev" aria-label="이전">‹</button><span class="ttl">${label}</span><button data-act="next" aria-label="다음">›</button><button data-act="today">오늘</button><input type="date" data-in="jump" value="${ymd(S.date)}" aria-label="날짜 이동">${wide ? `<button data-act="view">${S.view === "week" ? "하루씩 보기" : "한 주 보기"}</button>` : ""}<span class="sp"></span><div class="inkbar">필기 ${m("pen", "S펜만")}${m("all", "손가락도")}<i></i>${t("pen", "펜")}${t("fine", "가는펜")}${t("hl", "형광펜")}${t("eraser", "지우개")}${t("text", "글자")}${PALS[S.tool] ? `<i></i>${PALS[S.tool].map((c) => `<button class="sw${S.col[S.tool] === c ? " on" : ""}" data-col="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join("")}` : ""}<i></i><button data-act="undo">되돌리기</button><button data-act="clearink">이 날 지우기</button></div></div>`;
 }
 function planHTML() {
   const wide = isWide();
@@ -194,8 +197,9 @@ function habitHTML() {
   const head = days.map((d) => `<th class="${d.getDay() === 6 ? "sat" : d.getDay() === 0 ? "sun" : ""}">${d.getDate()}</th>`).join("");
   const rows = S.habits.map((x) => {
     let c = 0;
-    const tds = days.map((d) => { const k = ymd(d), on = !!S.days[k]?.habits?.[x.id]; if (on) c++; return `<td><button class="hc ${on ? "on" : ""}" data-hd="${k}" data-habit="${x.id}" aria-label="${esc(x.name)} ${d.getDate()}일"></button></td>`; }).join("");
-    return `<tr><td class="nm">${esc(x.name)}</td>${tds}<td class="pc">${c}/${n} · ${Math.round((c / n) * 100)}%</td></tr>`;
+    const col = x.type === "color";
+    const tds = days.map((d) => { const k = ymd(d), v = S.days[k]?.habits?.[x.id], on = !!v; if (on) c++; return `<td><button class="hc ${col ? (v ? "c" + v : "") : on ? "on" : ""}" data-hd="${k}" data-habit="${x.id}" aria-label="${esc(x.name)} ${d.getDate()}일"></button></td>`; }).join("");
+    return `<tr><td class="nm">${esc(x.name)}</td>${tds}<td class="pc">${col ? `기록 ${c}/${n}` : `${c}/${n} · ${Math.round((c / n) * 100)}%`}</td></tr>`;
   }).join("");
   return `<div class="nav"><button data-act="hprev" aria-label="이전 달">‹</button><span class="ttl">${m.getFullYear()}.${m.getMonth() + 1}</span><button data-act="hnext" aria-label="다음 달">›</button><span class="sp"></span><button data-act="habits">습관 관리</button></div>${S.habits.length ? `<div class="hgrid"><table><thead><tr><th class="nm">습관</th>${head}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">아직 습관이 없어요. 위의 습관 관리에서 추가해 보세요.</p>`}`;
 }
@@ -242,24 +246,27 @@ function render() {
 /* ---------- 손글씨 ---------- */
 const LW = 300, LH = 612, INKC = "#2b2a27";
 const r1 = (n) => Math.round(n * 10) / 10;
-function drawSeg(cv, p, i) {
-  const ctx = cv.getContext("2d"), kx = cv.width / LW, ky = cv.height / LH;
-  ctx.strokeStyle = INKC; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.lineWidth = kx * (0.9 + 1.5 * p[i + 2]);
+function drawSeg(cv, st, i) {
+  const p = st.p, t = st.k === "h" ? cv._hl : cv;
+  if (!t) return;
+  const ctx = t.getContext("2d"), kx = t.width / LW, ky = t.height / LH;
+  ctx.strokeStyle = st.c || INKC; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.lineWidth = st.k === "h" ? kx * 9 : st.k === "f" ? kx * 0.8 : kx * (0.9 + 1.5 * p[i + 2]);
   ctx.beginPath();
   if (i >= 3) ctx.moveTo(p[i - 3] * kx, p[i - 2] * ky); else ctx.moveTo(p[i] * kx, p[i + 1] * ky);
   ctx.lineTo(p[i] * kx + 0.01, p[i + 1] * ky); ctx.stroke();
 }
 function redraw(cv) {
-  const ctx = cv.getContext("2d"); ctx.clearRect(0, 0, cv.width, cv.height);
-  for (const s of S.ink[cv.dataset.ink] || []) for (let i = 0; i < s.p.length; i += 3) drawSeg(cv, s.p, i);
+  for (const c of [cv, cv._hl]) if (c) c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  for (const s of S.ink[cv.dataset.ink] || []) for (let i = 0; i < s.p.length; i += 3) drawSeg(cv, s, i);
 }
 function mountInk() {
   document.querySelectorAll("canvas[data-ink]").forEach((cv) => {
     const date = cv.dataset.ink;
-    const fit = () => { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = Math.max(1, Math.round(r.width * dpr)); cv.height = Math.max(1, Math.round(r.height * dpr)); redraw(cv); };
+    cv._hl = cv.parentElement.querySelector("canvas[data-hl]");
+    const fit = () => { for (const c of [cv, cv._hl]) { if (!c) continue; const r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1; c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr)); } redraw(cv); };
     new ResizeObserver(fit).observe(cv);
-    let cur = null, touch = null;
+    let cur = null, touch = null, tap = null;
     const pos = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * LW, ((e.clientY - r.top) / r.height) * LH]; };
     const pr = (e) => (e.pointerType === "pen" ? e.pressure || 0.5 : 0.5);
     const erase = (x, y) => {
@@ -270,29 +277,42 @@ function mountInk() {
     cv.addEventListener("contextmenu", (e) => e.preventDefault());
     cv.addEventListener("pointerdown", (e) => {
       S.lastInk = date; cv.setPointerCapture(e.pointerId);
+      tap = { x: e.clientX, y: e.clientY, moved: false };
       if (e.pointerType === "touch" && S.inkMode === "pen") { touch = { x: e.clientX, y: e.clientY }; return; }
+      if (S.tool === "text") return;
       S.drawing = true; const [x, y] = pos(e);
-      if (S.tool === "eraser") { cur = { er: true, changed: false }; erase(x, y); return; }
-      cur = { p: [r1(x), r1(y), r1(pr(e) * 100) / 100] }; drawSeg(cv, cur.p, 0);
+      const barrel = e.pointerType === "pen" && (e.buttons & 34); // S펜 버튼(2) 또는 지우개 끝(32)
+      if (S.tool === "eraser" || barrel) { cur = { er: true, changed: false }; erase(x, y); return; }
+      cur = { p: [r1(x), r1(y), r1(pr(e) * 100) / 100], k: S.tool === "hl" ? "h" : S.tool === "fine" ? "f" : "p", c: S.col[S.tool] || INKC }; drawSeg(cv, cur, 0);
     });
     cv.addEventListener("pointermove", (e) => {
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap.moved = true;
       if (touch) { scrollBy(touch.x - e.clientX, touch.y - e.clientY); touch = { x: e.clientX, y: e.clientY }; return; }
       if (!cur) return;
       for (const ev of e.getCoalescedEvents?.() || [e]) {
         const [x, y] = pos(ev);
-        if (cur.er) erase(x, y); else { cur.p.push(r1(x), r1(y), r1(pr(ev) * 100) / 100); drawSeg(cv, cur.p, cur.p.length - 3); }
+        if (cur.er) erase(x, y); else { cur.p.push(r1(x), r1(y), r1(pr(ev) * 100) / 100); drawSeg(cv, cur, cur.p.length - 3); }
       }
     });
-    const end = () => {
-      if (touch) { touch = null; return; }
+    const end = (e) => {
+      const wasTap = tap && !tap.moved && e.type === "pointerup"; tap = null;
+      if (touch) touch = null;
+      if (S.tool === "text") { if (wasTap) addText(date, pos(e)); return; }
       if (!cur) return;
       if (cur.er) { if (cur.changed) saveInk(date); }
-      else { (S.ink[date] || (S.ink[date] = [])).push({ p: cur.p }); saveInk(date); }
+      else { (S.ink[date] || (S.ink[date] = [])).push({ p: cur.p, k: cur.k, c: cur.c }); saveInk(date); }
       cur = null; S.drawing = false;
       if (S.need) { S.need = false; softRender(); }
     };
     cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
   });
+}
+
+function addText(date, [x, y]) {
+  const id = uid();
+  save(["days", date], S.days, date, { tt: [...(S.days[date]?.tt || []), { id, x: r1(x), y: r1(y), t: "" }] });
+  render();
+  document.querySelector(`.tx[data-tx="${id}"]`)?.focus();
 }
 
 /* ---------- 시트(팝업) ---------- */
@@ -319,10 +339,24 @@ function listSheet(title, getItems, onAdd, onDel, ph) {
 }
 function habitSheet() {
   const set = (list) => { S.habits = list; setDoc(ref("meta", "habits"), { list }).catch(console.error); render(); };
-  listSheet("습관 관리", () => S.habits.map((x) => ({ key: x.id, label: x.name })),
-    (v) => set([...S.habits, { id: uid(), name: v }]),
-    (k) => { const x = S.habits.find((y) => y.id === k); if (!confirm(`"${x?.name}" 습관을 삭제할까요?\n지난 체크 기록은 화면에서 보이지 않게 돼요.`)) return false; set(S.habits.filter((y) => y.id !== k)); return true; },
-    "새 습관 이름");
+  openSheet("", (sheet, close) => {
+    let ty = "check";
+    const draw = () => {
+      sheet.innerHTML = `<h2>습관 관리</h2>${S.habits.map((x) => `<div class="lrow"><span>${esc(x.name)}</span><small class="muted">${x.type === "color" ? "색깔" : "체크"}</small><button data-del="${esc(x.id)}" aria-label="${esc(x.name)} 삭제">×</button></div>`).join("") || `<p class="muted">아직 없어요.</p>`}<div class="addrow"><input placeholder="새 습관 이름" aria-label="새 습관 이름"></div><div class="seg" style="margin-top:8px"><button data-ty="check" class="${ty === "check" ? "on" : ""}">체크 (했다/안 했다)</button><button data-ty="color" class="${ty === "color" ? "on" : ""}">색깔 (초·노·빨·검정=아픔)</button></div><div class="addrow"><button data-add style="flex:1;padding:8px 0">추가</button></div><div class="acts"><button class="pri" data-close>완료</button></div>`;
+      const inp = sheet.querySelector("input");
+      const add = () => { const v = inp.value.trim(); if (v) { set([...S.habits, { id: uid(), name: v, type: ty }]); draw(); sheet.querySelector("input").focus(); } };
+      sheet.querySelector("[data-add]").onclick = add;
+      inp.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) add(); };
+      sheet.querySelectorAll("[data-ty]").forEach((b) => (b.onclick = () => { ty = b.dataset.ty; sheet.querySelectorAll("[data-ty]").forEach((x) => x.classList.toggle("on", x === b)); }));
+      sheet.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
+        const x = S.habits.find((y) => y.id === b.dataset.del);
+        if (!confirm(`"${x?.name}" 습관을 삭제할까요?\n지난 기록은 화면에서 보이지 않게 돼요.`)) return;
+        set(S.habits.filter((y) => y.id !== b.dataset.del)); draw();
+      }));
+      sheet.querySelector("[data-close]").onclick = close;
+    };
+    draw();
+  });
 }
 function catSheet() {
   const set = (list) => { S.cats = list; setDoc(ref("meta", "mcats"), { list }).catch(console.error); render(); };
@@ -379,10 +413,16 @@ app.addEventListener("click", (e) => {
   const d = b.dataset;
   if (d.tab) { S.tab = d.tab; rewatch(); render(); return; }
   if (d.q) { const cur = (S.days[date]?.sleep || {}).q; save(["days", date], S.days, date, { sleep: { q: cur === d.q ? "" : d.q } }); render(); return; }
-  if (d.hd) { const on = !S.days[d.hd]?.habits?.[d.habit]; save(["days", d.hd], S.days, d.hd, { habits: { [d.habit]: on } }); render(); return; }
+  if (d.hq) { const cur = S.days[date]?.habits?.[d.habit]; save(["days", date], S.days, date, { habits: { [d.habit]: cur === d.hq ? false : d.hq } }); render(); return; }
+  if (d.hd) {
+    const hb = S.habits.find((y) => y.id === d.habit), cur = S.days[d.hd]?.habits?.[d.habit];
+    const next = hb?.type === "color" ? ({ g: "y", y: "r", r: "k", k: false }[cur] || "g") : !cur;
+    save(["days", d.hd], S.days, d.hd, { habits: { [d.habit]: next } }); render(); return;
+  }
   if (d.habit && date) { const on = !S.days[date]?.habits?.[d.habit]; save(["days", date], S.days, date, { habits: { [d.habit]: on } }); render(); return; }
   if (d.cal) { S.date = parse(d.cal); rewatch(); render(); return; }
   if (d.mode) { S.inkMode = d.mode; render(); return; }
+  if (d.col) { S.col[S.tool] = d.col; render(); return; }
   if (d.tool) { S.tool = d.tool; render(); return; }
   if (d.mid !== undefined) { const x = S.money.find((y) => y.id === d.mid); if (x) moneySheet(x); return; }
   if (d.mcat !== undefined) { const p = b.nextElementSibling, o = p.hidden; p.hidden = !o; b.setAttribute("aria-expanded", String(o)); return; }
@@ -414,6 +454,9 @@ app.addEventListener("input", (e) => {
   if (t.dataset.sf && day) {
     const [a, c] = t.dataset.sf.split(".");
     save(["days", day.dataset.date], S.days, day.dataset.date, c ? { [a]: { [c]: t.value } } : { [a]: t.value });
+  } else if (t.dataset.tx && day) {
+    const date = day.dataset.date;
+    save(["days", date], S.days, date, { tt: (S.days[date]?.tt || []).map((x) => (x.id === t.dataset.tx ? { ...x, t: t.value } : x)) });
   } else if (t.dataset.rv) {
     const y = String(S.year);
     save(["review", y], S.review, y, { ["m" + t.dataset.rv]: t.value });
@@ -433,6 +476,15 @@ app.addEventListener("keydown", (e) => {
 });
 app.addEventListener("change", (e) => {
   if (e.target.dataset.in === "jump" && e.target.value) { S.date = parse(e.target.value); rewatch(); render(); }
+});
+
+app.addEventListener("focusout", (e) => {
+  const t = e.target;
+  if (t.dataset?.tx && !t.value.trim()) {
+    const date = t.closest(".day").dataset.date;
+    save(["days", date], S.days, date, { tt: (S.days[date]?.tt || []).filter((x) => x.id !== t.dataset.tx) });
+    render();
+  }
 });
 
 async function doLogin() {

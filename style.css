@@ -173,3 +173,27 @@ details.weekbox summary{cursor:pointer;font-size:12px;color:var(--soft)}
 .rv .bt.cur{color:var(--blue);font-weight:600}
 .rv textarea{width:100%;min-height:150px;border:0;background:none;resize:vertical;font-size:13px;line-height:1.5}
 .rv textarea:focus{outline:0}
+
+/* 타임테이블 글자 */
+.tt canvas{z-index:1}
+.tt .tx{position:absolute;z-index:2;border:0;background:none;resize:none;padding:0 1px;margin:0;font-size:clamp(7px,4cqw,14px);line-height:1.25;color:var(--ink);field-sizing:content;min-height:1.25em;overflow:hidden;pointer-events:none}
+.tt.typing .tx{pointer-events:auto;background:rgba(126,166,211,.12)}
+.tt .tx:focus{outline:1px solid var(--blue);background:var(--bg)}
+
+/* 펜 종류·색 */
+.tt canvas.hl{z-index:0;opacity:.5;pointer-events:none}
+.nav .inkbar button.sw{width:20px;height:20px;padding:0;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px var(--line)}
+.nav .inkbar button.sw.on{border-color:var(--ink)}
+
+/* 색깔형 해빗 */
+.hbc{display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 0}
+.hbc .nm2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbc .qs3{display:flex;gap:6px}
+.qb.sm{width:16px;height:16px;border-width:2px}
+.hc.cg{background:var(--mg);border-color:var(--mg)}
+.hc.cy{background:var(--my);border-color:var(--my)}
+.hc.cr{background:var(--mr);border-color:var(--mr)}
+.lrow small{flex:none}
+
+.qb.k{background:#2b2a27}
+.hc.ck{background:#2b2a27;border-color:#2b2a27}
